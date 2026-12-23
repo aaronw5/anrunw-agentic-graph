@@ -1,0 +1,27 @@
+# Settings of this project. Everything that is not here has its default from lib/agraph/defaults.toml of the shell; only what differs is written down.
+[project]
+name = {{name}}
+
+[claude]
+session_folder = {{session}}          # folder in which Claude Code is started, relative to this one
+
+[context]
+size = 370000                 # tokens at which Claude Code summarizes by itself; "agraph check" says what it has seen
+share = 60                    # per cent at which an agent is asked to hand over
+
+[jobs]
+kind = {{kind}}               # none, local or kubernetes
+at_once = 2
+
+# [jobs.kubernetes]           # with kind = "kubernetes"; the manifests are in cluster/
+# namespace = ""
+# prefix = "example-"
+# label = "study=example"
+# helper = ""                 # e.g. "deploy/helper": a pod that mounts the volume
+# log_folder = ""
+
+[backup]
+kind = "none"                 # "folder" (e.g. another disk) or "kubernetes"
+place = ""
+
+# One block per paper; the key stands behind the names of its agents, e.g. "Director (P1)".

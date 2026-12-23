@@ -1,0 +1,38 @@
+# Manifest of one job; the shell fills in the double braces. It belongs to the project: image, volumes and machines are written here.
+# A line that ends with "# if gpu" stays only in jobs with gpu=1 or more.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{name}}
+  labels: {"{{label_key}}": "{{label_value}}"}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {"{{label_key}}": "{{label_value}}"}
+    spec:
+      restartPolicy: Never
+      activeDeadlineSeconds: {{seconds}}
+      containers:
+      - name: main
+        image: python:3.12
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          cd "${WORKDIR:-/tmp}"; t0=$(date +%s)
+          bash -c "$JOB_COMMAND"; rc=$?
+          echo "[$(date -u +%FT%TZ)] exit $rc; wall $(( $(date +%s) - t0 ))s"; exit $rc
+        env:
+        - {name: JOB_COMMAND, value: {{command}}}
+        - {name: OMP_NUM_THREADS, value: "{{cpu}}"}
+        resources:
+          requests:
+            cpu: "{{cpu}}"
+            memory: {{mem}}Gi
+            nvidia.com/gpu: "{{gpu}}"   # if gpu
+          limits:
+            cpu: "{{cpu}}"
+            memory: {{mem}}Gi
+            nvidia.com/gpu: "{{gpu}}"   # if gpu
+      # volumes, volumeMounts and WORKDIR of the project; with a helper pod, write the output to {{log_folder}}/{{job}}.log as well

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent graph</title>
+<meta name="claude:search" content="A live, clickable graph of the agents working on a research project: owner, main session, the director of each paper, its agents and their helpers, and the jobs they wait for. Click a box to read what an agent does, its state, its next steps, its messages and its predecessors. Also called an agent dashboard or orchestration map.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#17303c);--ink:light-dark(#13242e,#e9f3f2);--line:light-dark(#a8551b,#d98a4e);--hot:light-dark(#d6127e,#ff5fae);--soft:light-dark(#13242e26,#e9f3f22e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Overpass,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px 20px 56px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;font-weight:800;margin:0 0 8px;text-wrap:balance}
+h2{font-size:21px;line-height:1.2;font-weight:800;margin:0 0 10px}
+p{margin:0;max-width:70ch}#old{font-weight:600;color:var(--hot)}
+#g{position:relative;display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 90px;margin:28px 0 44px;align-items:start}
+#g svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#left{display:grid;gap:44px}
+.n{position:relative;background:var(--land);border-radius:8px;padding:11px 14px;font-size:14px;line-height:1.35}
+a{color:inherit}a.n{display:block;text-decoration:none;cursor:pointer}a.n:hover{outline:2px solid var(--line)}a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.n b{display:block;font-size:16px;font-weight:800}
+.n.hot{outline:3px solid var(--hot)}
+.grp{margin:0 0 22px}.grp:last-child{margin:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:0 60px;align-items:center;margin-bottom:10px}
+.st{display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;margin-top:5px;font-size:13px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;border:2.5px solid var(--ink);margin-right:6px;vertical-align:-1px}
+.LIMIT{border:2px dashed var(--ink)}.LIMIT .dot{border-style:dotted}.early{font-size:13px;font-style:italic}.WORKS .dot{background:var(--ink)}.hot .dot{background:var(--hot);border-color:var(--hot)}
+.bar{position:relative;display:inline-block;width:84px;height:8px;border-radius:4px;background:var(--soft);margin-inline-end:6px;vertical-align:0}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--ink)}.bar.f i{background:var(--hot)}
+.bar::after{content:"";position:absolute;left:60%;top:-3px;bottom:-3px;width:2px;background:var(--line)}
+.who{margin-top:4px;font-size:13px}.key{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:12px;font-size:14px}.key svg{width:34px;height:10px;margin-inline-end:7px}
+.jobs{display:grid;gap:6px}.job{background:none;border:2px solid var(--line);padding:5px 10px;font-size:13px;overflow-wrap:anywhere}
+.row{margin-left:calc(var(--d,0)*40px)}.lead{border:2px solid var(--ink)}
+#g.sel .n{opacity:.42}#g.sel .n.near{opacity:1}#g.sel .n.here{opacity:1;outline:3px solid var(--hot)}#g.sel .n.msg{outline:2px dashed var(--hot)}
+#paused{background:var(--hot);color:light-dark(#fff,#0d1c24);padding:10px 14px;border-radius:8px;font-weight:600;margin:14px 0 0;max-width:none}
+#panel{position:fixed;inset:0 0 0 auto;width:min(480px,100vw);background:var(--land);overflow-y:auto;overscroll-behavior:contain;padding:0 22px 40px;z-index:5;box-shadow:-6px 0 0 var(--line);overflow-wrap:anywhere}
+#panel header{position:sticky;top:0;background:var(--land);display:flex;justify-content:space-between;align-items:start;gap:12px;padding:16px 0 10px;z-index:1}
+#panel h2{font-size:24px;margin:8px 0 0}#panel h3{font-size:17px;font-weight:800;margin:22px 0 6px}#panel h4{font-size:15px;margin:12px 0 4px}
+#panel p{margin:0 0 8px}#panel button{flex:none;min-width:44px;height:44px;border:2px solid var(--ink);border-radius:8px;background:none;color:inherit;font:600 15px Overpass,system-ui,sans-serif;padding:0 12px;cursor:pointer}
+#panel dl{display:grid;grid-template-columns:118px minmax(0,1fr);gap:7px 12px;margin:14px 0;font-size:15px}#panel dt{font-weight:600}#panel dd{margin:0}#panel dd a,#panel .txt a{text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:3px}
+#panel dd a{display:inline-block;padding:2px 0}#panel details{border-top:1px solid var(--soft);padding:9px 0}#panel summary{min-height:28px}
+.txt{font-size:15px;line-height:1.5}.txt ul,.txt ol{list-style:disc;padding-left:20px;margin:0 0 8px}.txt ol{list-style:decimal}.txt li{display:list-item;border:0;padding:2px 0}.txt code,.cmd{font:13px/1.45 ui-monospace,Menlo,monospace}.cmd{white-space:pre-wrap;margin:0 0 8px}.txt table{border-collapse:collapse;font-size:13px}.txt td,.txt th{border-bottom:1px solid var(--soft);padding:4px 8px 4px 0;text-align:left;vertical-align:top;overflow-wrap:normal}.scroll{overflow-x:auto}
+.when{font-size:13px;margin:10px 0 2px}
+.day{margin:0 0 6px;border-top:1px solid var(--soft);padding-top:8px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.life{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr) 150px;gap:0 14px;font-size:14px;padding:3px 0;align-items:center}
+a.life{text-decoration:none;min-height:30px}a.life:hover span:first-child{text-decoration:underline}.life i{position:relative;height:9px;border-radius:5px;background:var(--soft)}.life i b{position:absolute;top:0;bottom:0;min-width:3px;border-radius:5px;background:var(--line)}.life.on i b{background:var(--ink)}.life.on{font-weight:600}.life span:last-child{font-variant-numeric:tabular-nums}
+#tabs{display:flex;gap:8px;margin-top:22px}#tabs a{padding:10px 16px;min-height:44px;border:2px solid var(--ink);border-radius:8px;text-decoration:none;font-weight:600}#tabs a.on{background:var(--ink);color:var(--bg)}.key[hidden],#g[hidden]{display:none}
+#w{margin:0 0 44px}#map{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:140px 170px;align-items:center;padding:110px 0 10px}#map svg,.ring svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.lp{position:absolute;transform:translate(-50%,-50%);z-index:2;font-size:13px;line-height:1.25;text-align:center;text-decoration:none;padding:3px 4px;border-radius:8px;background:var(--bg);width:max-content;max-width:124px}.lp b{display:block;font-size:14px;font-weight:800;text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:2px;text-underline-offset:3px}.lp i,.ring i{display:block;font-style:normal;font-weight:800;color:var(--hot)}.lp.here,#w .n.here{outline:3px solid var(--hot)}
+#map.small{display:block;padding:10px 0 0}.pair{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 136px minmax(0,1fr);align-items:center;min-height:116px}.pair .lp{position:relative;transform:none;justify-self:center;max-width:112px;background:none}.pair .n{padding:10px;overflow-wrap:normal}.pair .n b{font-size:14px}.pair.one{grid-template-columns:minmax(0,1fr) 136px minmax(0,1fr)}
+#rounds{margin-top:48px}#rounds h3{font-size:17px;margin:20px 0 10px}#rounds .tip{font-size:14px}.ring{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 30px;padding-bottom:42px;margin-bottom:6px}.ring .n.on{outline:3px solid var(--hot)}
+@media(min-width:861px){body.open #map{gap:140px 124px}body.open .ring{gap:0 16px}.ring .n{padding:10px;font-size:13px}}@media(max-width:860px){.ring{display:block;padding:0 0 0 28px}.ring .n{margin-bottom:26px}}
+#h{margin-bottom:40px}h2+.tip{margin:-4px 0 12px;font-size:14px}
+@media(min-width:1180px){body.open main{margin-right:480px;max-width:calc(100vw - 480px)}body.open #g{gap:0 56px;grid-template-columns:200px minmax(0,1fr)}body.open .row{grid-template-columns:minmax(0,1fr) 170px;gap:0 34px}}
+ul{list-style:none;margin:0;padding:0;font-size:15px}li{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-top:1px solid var(--soft)}li span:last-child{flex:none;font-variant-numeric:tabular-nums}
+.note{margin-top:40px;font-size:14px}
+@media(max-width:860px){main{padding:20px 16px 40px}#k{display:none}#g{display:block;padding-left:22px}#left{gap:22px;margin-bottom:26px}.row{grid-template-columns:minmax(0,1fr) minmax(0,38%);gap:0 24px}.row.solo{grid-template-columns:minmax(0,1fr)}.solo .jobs{display:none}.row{margin-left:calc(var(--d,0)*14px)}#panel{width:100vw;box-shadow:none;padding:0 16px 40px}body.open{overflow:hidden}#panel dl{grid-template-columns:100px minmax(0,1fr)}.life{grid-template-columns:minmax(0,1fr) 70px 108px;font-size:13px}}
+</style></head><body><main>
+<h1 id="t"></h1><p id="s"></p><p id="old" hidden></p><p id="paused" hidden></p>
+<div class="key"><span><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--ink)" stroke-width="2"/></svg>directed by the main session</span><span><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--line)" stroke-width="2"/></svg>directed by an agent, or its job</span><span id="k"><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--hot)" stroke-width="2" stroke-dasharray="4 4"/></svg>exchange messages</span></div>
+<nav id="tabs"><a href="#graph" id="t0">All agents</a><a href="#how" id="t1">How it works</a></nav>
+<section id="w" hidden><div id="map"><svg aria-hidden="true"></svg></div><div id="rounds"></div></section>
+<div id="g"><svg aria-hidden="true"></svg><div id="left"></div><div id="right"></div></div>
+<section><h2>Handovers to a fresh agent</h2><ul id="h"></ul></section>
+<section><h2>Every agent, from start to finish</h2><p class="tip">Click a line to read what it did and who took over.</p><div id="f"></div></section>
+<p class="note">Drawn by a script from the agents and jobs that are really running; no agent has to report itself. A new agent appears and a finished one leaves at the next drawing. The bar shows how full an agent's memory is; the mark is the point where it hands over to a fresh agent.</p>
+</main>
+<aside id="panel" aria-label="Details" hidden></aside>
+<script type="application/json" id="d">__DATA__</script>
+<script>{
+const D=JSON.parse(document.getElementById('d').textContent),$=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ago=m=>m<60?m+' min':m<2880?Math.round(m/60)+' h':Math.round(m/1440)+' days',when=t=>new Date(t*1000).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const word={WORKS:'working',WAITS:'waiting',STALLED:'needs attention',DEADWAIT:'needs attention',LIMIT:'stopped by the usage limit',STOPPED:'interrupted',ENDED:'has ended'},bad=a=>['STALLED','DEADWAIT','LIMIT','STOPPED','ENDED'].includes(a.state);
+const A=D.agents,nb=A.filter(bad).length;
+$('t').textContent=A.length+(A.length==1?' agent':' agents')+' alive, '+(nb?nb+(nb==1?' needs':' need')+' attention':A.length?'all working or waiting for something real':'none started yet');
+$('s').textContent=D.project+', as of '+when(D.time)+'.'+(D.usesjobs?' '+D.running+' jobs running, '+D.pending+' waiting for a machine, '+D.queued+' more in the queue.':'');
+const late=Math.round((Date.now()/1000-D.time)/60);if(late>90){$('old').hidden=false;$('old').textContent='This copy is '+ago(late)+' old. The project may be paused, or the upload is late.'}
+if(D.paused){$('paused').hidden=false;$('paused').textContent=(D.paused.how=='stop'?'The loop is stopped':'The loop is paused')+' since '+when(D.paused.since)+'. No new jobs and no alerts until you resume it; jobs already running go on.'}
+const st=a=>`<div class="st"><span><span class="dot"></span>${D.paused&&a.state!='WORKS'?'paused':word[a.state]||'not checked yet'}</span>${a.context==null?'':`<span><span class="bar ${a.context>D.limit?'f':''}"><i style="width:${Math.min(100,a.context)}%"></i></span>${a.context} % full</span>`}</div>`;
+const node=a=>`<a class="n ${esc(a.state)} ${bad(a)?'hot':''} ${a.director?'lead':''}" href="#agent-${esc(a.id)}" id="n-${esc(a.id)}"><b>${esc(a.name)}</b>${esc(a.plain)}${st(a)}</a>`;
+const ops=A.find(a=>a.group=='ops');
+$('left').innerHTML=`<a class="n" href="#you" id="n-you"><b>You</b>${esc(D.text.you)}</a><a class="n lead ${D.main.silent<30?'WORKS':''}" href="#main" id="n-main"><b>Main session</b>${esc(D.text.main)}${st({context:D.main.context||0,state:D.main.silent<30?'WORKS':'WAITS'})}</a>${ops?node(ops):''}<a class="n" href="#script" id="n-script"><b>Queue script</b>Sends jobs, checks agents and notes, raises alerts by itself</a>`;
+const mark={PAUSED:'paused by its agent',ok:'running',new:'just sent',QUIET:'running, silent for long',IDLE:'idle',WAITS:'waiting for a machine',queued:'in the queue',ended:'finished',failed:'failed',refused:'refused'};
+const E=[['n-you','n-main'],['n-main',ops&&'n-'+ops.id],['n-script',ops&&'n-'+ops.id]];
+const tree=(L,p,d)=>L.filter(a=>a.boss==p).flatMap(a=>[[a,d],...tree(L,a.id,d+1)]);
+$('right').innerHTML=D.papers.map(([g,h])=>{const L=A.filter(a=>a.group==g),T=L.filter(a=>!L.some(b=>b.id==a.boss)).sort((x,y)=>y.director-x.director).flatMap(a=>[[a,0],...tree(L,a.id,1)]);return L.length?`<div class="grp"><h2>${esc(h)}</h2>${T.map(([a,d])=>{E.push(['n-'+a.boss,'n-'+a.id]);return `<div class="row ${a.jobs.length?'':'solo'}" style="--d:${d}">${node(a)}<div class="jobs">${a.jobs.map((j,k)=>{E.push(['n-'+a.id,'j-'+a.id+k]);return `<a class="n job" href="#job-${esc(j.name)}" id="j-${esc(a.id)}${k}">${esc(j.name)}<br>${mark[j.mark]||esc(j.mark)}${j.age!=null?', '+ago(j.age):''}</a>`}).join('')}</div></div>`}).join('')}</div>`:''}).join('');
+const li=(x,y)=>`<li><span>${esc(x)}</span><span>${esc(y)}</span></li>`;
+$('h').innerHTML=D.handovers.map(h=>li(h.name,when(h.time))).join('')||li('None yet','');
+const days={};D.all.forEach(a=>{const k=new Date(a.start*1000).toDateString();(days[k]??=[]).push(a)});
+$('f').innerHTML=Object.entries(days).map(([k,L],n)=>{const t0=new Date(k).getTime()/1000,on=L.filter(a=>!a.end).length,t1=Math.max(t0+86400,...L.map(a=>a.end||D.time)),w=t1-t0;return `<details class="day" ${n?'':'open'}><summary>${new Date(k).toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}: ${L.length} started${on?', '+on+' still alive':''}</summary>${L.map(a=>`<a class="life ${a.end?'':'on'}" href="#agent-${esc(a.id)}"><span>${esc(a.name)}</span><i><b style="left:${(a.start-t0)/w*100}%;width:${((a.end||D.time)-a.start)/w*100}%"></b></i><span>${a.end?'ran '+ago(Math.max(1,Math.round((a.end-a.start)/60))):'alive, '+ago(Math.max(1,Math.round((D.time-a.start)/60)))}</span></a>`).join('')}</details>`}).join('');
+D.links.forEach(([x,y])=>E.push(['n-'+x,'n-'+y,1]));
+let sel='';const svg=document.querySelector('#g svg'),draw=()=>{const o=$('g').getBoundingClientRect(),narrow=innerWidth<=860;let s='';
+for(const [a,b,msg] of E){const p=$(a),q=b&&$(b);if(!p||!q)continue;const r=p.getBoundingClientRect(),c=q.getBoundingClientRect();let d;const rt=e=>e.closest('#right');
+if(msg){if(narrow||!rt(p)||!rt(q))continue;const x=Math.min(r.right,c.right)-o.left-26,[u,v]=r.top<c.top?[r,c]:[c,r];d=`M${u.right-o.left-14} ${u.bottom-o.top}C${x+70} ${u.bottom-o.top+40} ${x+70} ${v.top-o.top-40} ${v.right-o.left-14} ${v.top-o.top}`}
+else if(c.left>=r.right-2){const x=r.right-o.left,y=r.top+r.height/2-o.top,X=c.left-o.left,Y=c.top+c.height/2-o.top,m=(x+X)/2;d=`M${x} ${y}C${m} ${y} ${m} ${Y} ${X} ${Y}`}
+else if(rt(p)&&rt(q)){const x=r.left+(narrow?7:16)-o.left;d=`M${x} ${r.bottom-o.top}V${c.top+c.height/2-o.top}H${c.left-o.left}`}
+else if(narrow&&rt(q)){const x=r.left-o.left,y=r.top+r.height/2-o.top,X=c.left-o.left,Y=c.top+c.height/2-o.top;d=`M${x} ${y}H${x-(a=='n-main'?18:9)}V${Y}H${X}`}
+else{const up=c.top<r.top,x=r.left+r.width/2-o.left;d=`M${x} ${(up?r.top:r.bottom)-o.top}V${(up?c.bottom:c.top)-o.top}`}
+const on=sel&&(a==sel||b==sel);s+=`<path d="${d}" fill="none" stroke="var(--${on||msg?'hot':a=='n-main'||a=='n-you'?'ink':'line'})" stroke-width="${on?4:2}" ${sel&&!on?'opacity=".25"':''} ${msg?'stroke-dasharray="4 4"':''}/>`}svg.innerHTML=s};
+const ro=new ResizeObserver(draw);ro.observe($('g'));draw();document.fonts?.ready.then(draw);
+// ---- the panel
+const all=Object.fromEntries(D.all.map(a=>[a.id,a])),live=Object.fromEntries(A.map(a=>[a.id,a])),nm=i=>i=='main'?'Main session':live[i]?.name||all[i]?.name||'an agent';
+const go=i=>i=='main'?'<a href="#main">Main session</a>':all[i]||live[i]?`<a href="#agent-${esc(i)}">${esc(nm(i))}</a>`:esc(nm(i)),gos=L=>L.map(go).join('<br>'),jl=n=>D.jobs[n]?`<a href="#job-${esc(n)}">${esc(n)}</a>`:esc(n);
+const dl=L=>'<dl>'+L.filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')+'</dl>',fold=(h,b,o)=>b?`<details ${o?'open':''} data-h="${esc(h)}"><summary>${esc(h)}</summary>${b}</details>`:'';
+const inl=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/https:\/\/claude\.ai\/[\w\/-]+/g,u=>`<a href="${u}">${u}</a>`);
+const md=t=>{let o='',m='';const end=()=>{o+=m=='table'?'</table></div>':m?`</${m}>`:'';m=''},to=k=>{if(m!=k){end();m=k;o+=k=='table'?'<div class="scroll"><table>':`<${k}>`}};
+for(const l of String(t||'').split('\n')){let x;if(!l.trim()){end();continue}
+if(/^\s*\|/.test(l)){if(/^[\s|:-]+$/.test(l))continue;to('table');o+='<tr>'+l.trim().replace(/^\||\|$/g,'').split('|').map(c=>`<td>${inl(c.trim())}</td>`).join('')+'</tr>'}
+else if(x=l.match(/^#+\s+(.*)/)){end();o+=`<h4>${inl(x[1])}</h4>`}
+else if(x=l.match(/^\s*[-*]\s+(.*)/)){to('ul');o+=`<li>${inl(x[1])}</li>`}
+else if(x=l.match(/^\s*(\d+)[.)]\s+(.*)/)){to('ol');o+=`<li value="${x[1]}">${inl(x[2])}</li>`}
+else{end();o+=`<p>${inl(l.trim())}</p>`}}end();return `<div class="txt">${o}</div>`};
+const since=t=>t?when(t)+' ('+ago(Math.max(1,Math.round((D.time-t)/60)))+' ago)':'';
+const msgs=L=>L.map(m=>`<p class="when"><b>To ${m.to?go(m.to):'another agent'}</b>, ${when(m.time)}</p>${md(m.text)}`).join('');
+const why=a=>{const L=(a.loops||[]).map(l=>l.jobs.length?'the job'+(l.jobs.length>1?'s ':' ')+l.jobs.map(jl).join(', ')+', for '+ago(l.age):'another event it set itself, for '+ago(l.age)),k=(all[a.id]?.kids||[]).filter(i=>live[i]);if(k.length)L.push('its helpers: '+k.map(go).join(', '));
+return (a.state=='WORKS'?'Working'+(a.silent>2?', last sign of life '+ago(a.silent)+' ago':''):a.state=='WAITS'?'Waiting':a.state=='DEADWAIT'?'Needs attention: the jobs it waits for have all ended':a.state=='LIMIT'?'Stopped by the usage limit; it is woken when the limit is lifted':a.state=='STOPPED'?'Interrupted; the main session wakes it':a.state=='ENDED'?'Has ended; a successor is due':a.state=='STALLED'?'Needs attention: nothing will wake it':'Not checked yet')+(L.length?'<br>Waits for '+L.join('<br>and for '):'')};
+const agent=i=>{const a=live[i],h=all[i];if(!a&&!h)return;const kids=h?.kids||[],k1=A.filter(b=>b.boss==i&&b.id!=i).map(b=>b.id),k2=kids.filter(k=>!live[k]),end=h?.end;
+return [nm(i),`<p>${esc(a?a.plain:h.about)}</p>`+dl(a?[['State',why(a)],['Alive since',since(a.started)],['Works for',a.boss!=a.parent?go(a.boss):''],['Started by',go(a.parent)],['Directs',gos(k1)],['Messages with',gos(a.talks)],['Memory',a.context==null?'':a.context+' % full'+(a.context>D.limit?', hands over soon':'')+(a.summaries?', summarized '+a.summaries+(a.summaries==1?' time':' times'):'')],['Took over from',gos(a.before)]]
+:[['State','Finished'],['Ran',when(h.start)+' to '+when(end)+' ('+ago(Math.max(1,Math.round((end-h.start)/60)))+')'],['Started by',go(h.parent)],['Took over from',h.before?go(h.before):''],['Replaced by',h.later?go(h.later):'']])
++(a?.jobs.length?'<h3>Jobs</h3>'+dl(a.jobs.map(j=>[jl(j.name),(mark[j.mark]||esc(j.mark))+(j.age!=null?', '+ago(j.age):'')])):'')
++(a?a.notes.map(([k,t])=>fold({Task:'Task, in its own notes',State:'State now',Next:'Next steps',Results:'Results so far'}[k],md(t),k=='State'||k=='Next')).join('')+(a.notes_time?`<p class="when">Notes last changed ${since(a.notes_time)}, file ${esc(a.file)}</p>`:''):'')
++fold('Messages it sent, latest first',a?.sent.length?msgs(a.sent):'')+fold(`Helpers it started that have finished (${k2.length})`,k2.length?`<p>${gos(k2)}</p>`:'')]};
+const job=n=>{const j=D.jobs[n];if(!j)return;return [n,(j.note?`<p>${esc(j.note)}</p>`:'')+dl([['State',(mark[j.mark]||esc(j.mark)||'not in the queue any more')+(j.age!=null?', '+ago(j.age):'')],['Agent',j.agent?go(j.agent):''],['Starts after',(j.after||[]).map(jl).join('<br>')],['Machine',j.cpu?`${esc(j.cpu)} processors, ${esc(j.mem)} GB memory${j.gpu?', graphics card':''}`:''],['Queue file',esc(j.file)]])
++fold('Command',j.line?`<pre class="cmd">${esc(j.line)}</pre>`:'')+(j.ledger?.length?fold('In the record of jobs',j.ledger.map(l=>`<p>${inl(l)}</p>`).join(''),1):'')]};
+const lines=L=>L?.length?'<div class="txt"><ul>'+L.map(l=>`<li>${inl(l.replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d):\d\dZ/,(x,d)=>when(Date.parse(d+':00Z')/1000)))}</li>`).join('')+'</ul></div>':'<p>None.</p>',C=D.checks;
+const views={you:()=>['You',`<p>You decide the claims, the scope of the papers and what is submitted.</p>${dl([['Directs',go('main')]])}<h3>Waiting for you</h3>${D.todo?md(D.todo):'<p>Nothing is listed.</p>'}<h3>Pause, stop or resume</h3><p>Tell the main session: pause, stop, resume or status. Pause lets every agent finish its step; stop ends them at once. Jobs that run go on in both cases.</p>`],
+main:()=>['Main session','<p>Talks with you, directs the directors, and brings changes of claims to you.</p>'+dl([['State',D.main.silent<5?'Working':'Quiet for '+ago(D.main.silent)],['Works for','<a href="#you">You</a>'],['Directs',gos(A.filter(a=>a.boss=='main').map(a=>a.id))],['Messages with',gos(D.main.talks)],['Memory',(D.main.context||0)+' % full']])],
+script:()=>['Queue script','<p>A program on this machine. It sends prepared jobs when a place is free, draws this graph again and again, and checks regularly that every agent is alive, that notes are current and that jobs make progress. A problem goes to the Operations agent by itself.</p>'+dl([['State',D.paused?'Paused by you':'Running'],['Last check',since(C.time)],['Alerts go to',(ops?go(ops.id)+'<br>':'')+go('main')]])+fold('Agents that need something now',lines(C.agents),1)+fold('Next steps ready, results to enter',lines(C.loop),1)+fold('Notes that need something now',lines(C.notes),1)+fold('Jobs that need something now',lines(C.jobs),1)+fold('Latest alerts',lines(C.alerts))+fold('Alerts to the main session',lines(C.main))+fold('Queue, latest lines',lines(C.log))]};
+const panel=$('panel');let back='';
+const head=h=>`<header><h2>${esc(h)}</h2><button id="x">Close</button></header><p class="early">${esc(D.text.note)}</p>`,close=()=>{location.hash=how?'how':'graph'};
+// ---- how it works: the loops
+let how=0;const view=h=>{how=h;$('w').hidden=!h;$('g').hidden=!!h;$('t0').classList.toggle('on',!h);$('t1').classList.toggle('on',!!h);document.querySelector('.key').hidden=!!h};
+const dirs=A.filter(a=>a.director),sci=A.filter(a=>!a.director&&a.group!='ops'),pg=A.find(a=>/^page$/i.test(a.name));
+const roles={you:['You',D.text.you,'#you'],main:['Main session',D.text.main,'#main'],directors:['Directors','One for each paper: judge results, decide what is run and written','#role-directors'],pages:['Your web pages','What you are looking at','#role-pages'],script:['Queue script','A program on this machine; needs no agent and no memory','#script'],agents:['Agents',sci.length+' at work: experiments, writing, checks','#role-agents'],copies:['Saved copies','History of the project on this machine, a copy in a second place','#loop-git'],ops:['Operations','Solves alerts, replaces full agents',ops?'#agent-'+ops.id:'#loop-alerts'],cluster:['Jobs',D.running+' jobs running, '+D.queued+' in the list','#loop-jobs']};
+const role=k=>roles[k]&&[roles[k][0],`<p>${esc(roles[k][1])}</p>`+dl(k=='directors'?[['Now',gos(dirs.map(a=>a.id))||'None']]:k=='agents'?[['Now',gos(sci.map(a=>a.id))]]:[['Uploaded by',pg?go(pg.id):''],['Drawn',since(D.time)]])+(k=='pages'?'':'')];
+const loop=k=>{const l=D.loops.find(l=>l.id==k),ends=l&&[l.a,l.b].map(x=>`<a href="${roles[x][2]}">${roles[x][0]}</a>`);return l&&[l.name,`<p>${esc(l.text)}</p>`+dl([['How often',esc(l.every)],['Between',l.a==l.b?ends[0]:ends.join(' and ')],['Wakes',esc(l.wakes)],['Last time',since(l.last)],['Alive',D.paused&&l.id!='switch'&&l.id!='pages'?'Paused by you':l.alive==null?'Runs inside the main session; the script cannot see it':l.alive?'Yes':'<b>No, it does not run now</b>']])+(l.now.length?`<h3>${esc(l.h)}</h3>`+lines(l.now):'')]};
+for(const k of Object.keys(roles))if(!D.loops.some(l=>l.a==k||l.b==k))delete roles[k];
+const rb=k=>`<b>${roles[k][0]}</b>${esc(roles[k][1])}`,lab=l=>`<b>${esc(l.name)}</b>${esc(l.every)}${l.alive===false&&!D.paused?'<i>not running</i>':''}`;
+let W=[];const small=()=>innerWidth<=860;
+const build=()=>{const s=small();W=[];$('map').className=s?'small':'';$('map').querySelectorAll('.n,.lp,.pair').forEach(e=>e.remove());
+if(!s){$('map').insertAdjacentHTML('beforeend',Object.keys(roles).map(k=>`<a class="n ${k=='script'||k=='main'?'lead':''}" id="w-${k}" href="${roles[k][2]}">${rb(k)}</a>`).join('')+D.loops.map(l=>`<a class="lp" id="lp-${l.id}" href="#loop-${l.id}">${lab(l)}</a>`).join(''));W=D.loops.map(l=>['w-'+l.a,'w-'+l.b,'lp-'+l.id])}
+else{$('map').insertAdjacentHTML('beforeend',D.loops.map(l=>`<div class="pair ${l.a==l.b?'one':''}"><a class="n" id="pa-${l.id}" href="${roles[l.a][2]}"><b>${roles[l.a][0]}</b></a><a class="lp" id="lp-${l.id}" href="#loop-${l.id}">${lab(l)}</a>${l.a==l.b?'':`<a class="n" id="pb-${l.id}" href="${roles[l.b][2]}"><b>${roles[l.b][0]}</b></a>`}</div>`).join(''));W=D.loops.map(l=>['pa-'+l.id,l.a==l.b?'pa-'+l.id:'pb-'+l.id,'lp-'+l.id])}};
+const edge=(r,x,y)=>{const t=Math.min(r.width/2/Math.max(Math.abs(x),1e-6),r.height/2/Math.max(Math.abs(y),1e-6));return [x*t,y*t]};
+const drawHow=()=>{if(!how)return;if(!W.length||small()!=($('map').className=='small'))build();const o=$('map').getBoundingClientRect(),c=r=>[r.left+r.width/2-o.left,r.top+r.height/2-o.top],s=small();let d='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--line)"/></marker></defs>';const P=x=>`<path d="${x}" fill="none" stroke="var(--line)" stroke-width="2.5" marker-end="url(#ar)"/>`;
+for(const [a,b,l] of W){const p=$(a).getBoundingClientRect(),q=$(b).getBoundingClientRect(),[x,y]=c(p),[X,Y]=c(q),e=$(l);if(a==b){if(s){const m=e.getBoundingClientRect(),z=m.right-o.left+12,u=p.right-o.left;d+=P(`M${u} ${y-10}C${u+30} ${y-52} ${z} ${y-52} ${z} ${y}C${z} ${y+52} ${u+30} ${y+52} ${u+3} ${y+10}`)}else{const u=p.top-o.top,h=e.offsetHeight/2;e.style.left=x+'px';e.style.top=u-44+'px';d+=P(`M${x-50} ${u}C${x-130} ${u-112} ${x+130} ${u-112} ${x+50} ${u-3}`)}continue}
+const L=Math.hypot(X-x,Y-y),i=(X-x)/L,j=(Y-y)/L,[e1,f1]=edge(p,i,j),[e2,f2]=edge(q,-i,-j),B=Math.abs(i)<.3?128:Math.abs(j)>.3?92:s?80:66,A1=[x+e1,y+f1],B1=[X+e2,Y+f2],mx=(A1[0]+B1[0])/2,my=(A1[1]+B1[1])/2,nx=-j,ny=i,side=(g,f)=>Math.abs(f)>g.height/2-1?[16*Math.sign(nx||1),0]:[0,9*Math.sign(ny||1)],[g1,h1]=side(p,f1),[g2,h2]=side(q,f2);
+d+=P(`M${A1[0]+g1} ${A1[1]+h1}Q${mx+nx*B} ${my+ny*B} ${B1[0]+g2-i*3} ${B1[1]+h2-j*3}`)+P(`M${B1[0]-g2} ${B1[1]-h2}Q${mx-nx*B} ${my-ny*B} ${A1[0]-g1+i*3} ${A1[1]-h1+j*3}`);if(!s){e.style.left=mx+'px';e.style.top=my+'px'}}
+$('map').querySelector('svg').innerHTML=d;document.querySelectorAll('.ring').forEach(R=>{const o=R.getBoundingClientRect(),N=[...R.querySelectorAll('.n')].map(e=>e.getBoundingClientRect());let z='';N.forEach((p,i)=>{const q=N[(i+1)%N.length];if(i<N.length-1){z+=s?P(`M${p.left+p.width/2-o.left} ${p.bottom-o.top}V${q.top-o.top-3}`):P(`M${p.right-o.left} ${p.top+p.height/2-o.top}H${q.left-o.left-3}`)}
+else z+=s?P(`M${p.left-o.left} ${p.top+p.height/2-o.top}H9V${q.top+q.height/2-o.top}H${q.left-o.left-3}`):P(`M${p.left+p.width/2-o.left} ${p.bottom-o.top}V${o.height-12}H${q.left+q.width/2-o.left}V${q.bottom-o.top+3}`)});R.querySelector('svg').innerHTML=z})};
+const st6=[['director','Director','judges the results, decides the claim and what to write'],['lead','Lead','plans the draft'],['writer','Writer','writes text, figures, appendix'],['checks','Checks','every number, figure, citation; style'],['reviews','Blind reviews','two fresh readers score the PDF'],['fix','Corrections','what needs no new experiment; the rest goes to the director']];
+$('rounds').innerHTML=!D.rounds.length?'':'<h2>The round of a paper</h2><p class="tip">Repeated until the paper is submitted. The marked step is where the paper stands now.</p>'+D.rounds.map(r=>`<h3>${esc(r.title)}${r.draft?', draft '+r.draft:''}</h3><div class="ring"><svg aria-hidden="true"></svg>${st6.map(([k,n,t])=>{const w=r.who[k]||[],on=r.at.includes(k),T=w.length?'a':'div';return `<${T} class="n ${on?'on':''}" ${w.length?`href="#agent-${esc(w[0])}"`:''}><b>${n}</b>${t}${on?'<i>now</i>':''}</${T}>`}).join('')}</div><p class="tip">${r.reviews.length?r.reviews.length+' blind reviews so far.':''}</p>`).join('');
+new ResizeObserver(drawHow).observe($('w'));document.fonts?.ready.then(drawHow);
+const show=()=>{const k=location.hash.slice(1);if(/^(how$|loop-|role-)/.test(k))view(1);else if(/^(graph$|agent-|job-)/.test(k))view(0);const known=/^(agent|job)-/.test(k),v=k.startsWith('agent-')?agent(k.slice(6)):k.startsWith('job-')?job(k.slice(4)):k.startsWith('loop-')?loop(k.slice(5)):k.startsWith('role-')?role(k.slice(5)):Object.hasOwn(views,k)?views[k]():null,was=panel.hidden,N=[...document.querySelectorAll(how?'#w .n,#w .lp':'#g .n')];
+N.forEach(e=>e.classList.remove('here','near','msg'));sel='';
+const e=v&&N.find(e=>e.getAttribute('href')=='#'+k);$('g').classList.toggle('sel',!!e&&!how);
+if(e&&how)e.classList.add('here');else if(e){sel=e.id;e.classList.add('here');E.forEach(([a,b,m])=>{const o=a==sel?b:b==sel?a:'';o&&$(o)?.classList.add('near',...(m?['msg']:[]))});(k=='main'?D.main.talks:live[k.slice(6)]?.talks||[]).forEach(t=>$('n-'+t)?.classList.add('near','msg'))}
+if(v||known){panel.innerHTML=v?head(v[0])+v[1]:head('Not in this drawing')+'<p>This agent or job is no longer in the graph.</p>';panel.hidden=false;panel.scrollTop=0;$('x').onclick=close;$('x').focus({preventScroll:true});if(was)back=k}
+else if(!was){panel.hidden=true;panel.innerHTML='';[...document.querySelectorAll('main a')].find(e=>e.getAttribute('href')=='#'+back)?.focus({preventScroll:true})}
+document.body.classList.toggle('open',!panel.hidden);if(e&&innerWidth>860)e.scrollIntoView({block:'nearest'});draw();drawHow()};
+addEventListener('hashchange',show);addEventListener('keydown',e=>{if(e.key=='Escape'&&!panel.hidden)close()});show();
+// a new drawing reloads the page: keep the place
+const hot=self.claude?.hot,D_=()=>[...panel.querySelectorAll('details')];hot?.snapshot?.(()=>({y:scrollY,p:panel.scrollTop,o:D_().map(d=>[d.dataset.h,d.open])}));
+hot?.ready?.(d=>{if(d?.y==null)return;(d.o||[]).forEach(([h,o])=>{const e=D_().find(e=>e.dataset.h==h);if(e)e.open=o});scrollTo(0,d.y);panel.scrollTop=d.p||0});
+}</script></body></html>

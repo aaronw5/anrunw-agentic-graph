@@ -1,0 +1,218 @@
+"""python3 -m unittest discover tests     The example project from an empty folder to the pages; every alert raised once and solved once; pause and resume; no jobs, local jobs,
+a cluster that is only a script; hooks; handover; usage limit; commits and backup; two projects side by side. Uses temporary folders, no Claude Code, no network."""
+import json, os, re, subprocess, sys, tempfile, time, unittest
+from unittest import mock
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; sys.path[:0] = [os.path.join(R, 'example'), os.path.join(R, 'lib')]
+import project as E
+from agraph import agents, alerts, clean, handover, hooks, jobqueue, jobs, loop, steps, transcripts, util
+from agraph.config import Project
+OPEN = []
+
+
+def fresh(kind='local', **k):
+    d = tempfile.TemporaryDirectory(prefix='agraph_test_'); OPEN.append(d); return E.build(os.path.join(d.name, 'bread'), kind, **k)
+def tearDownModule():
+    for d in OPEN: d.cleanup()
+def when(minutes): return time.time() + 60 * minutes
+
+
+class Base(unittest.TestCase):
+    def setUp(self): self.W = []; self.addCleanup(self.stop)
+    def stop(self):
+        for w in self.W:
+            if w.poll() is None: w.kill()
+            w.communicate()
+    def project(self, kind='local', **k): self.x = fresh(kind, **k); self.p = Project(self.x.root); return self.x, self.p
+    def wait(self, *a):
+        w = self.x.background('wait', *a); self.W.append(w); end = time.time() + 15; n = a[0] if a[0] in ('ops', 'main', 'page') else str(w.pid)
+        while not os.path.exists(self.p.q('waits', n + '.json')) and time.time() < end and w.poll() is None: time.sleep(.1)
+        return w
+    def check(self, now=None): bad = loop.collect(self.p, now); alerts.update(self.p, bad, now); return bad
+    def has(self, bad, key): self.assertTrue(any(k.startswith(key) for k in bad), f'{key} is not in {sorted(bad)}')
+    def hasnot(self, bad, key): self.assertFalse(any(k.startswith(key) for k in bad), f'{key} is in {sorted(bad)}')
+    def said(self): return self.x.read('queue/alerts.txt') + self.x.read('queue/alerts_main.txt')
+    def solved(self, key, make, repair):
+        """The problem is not there; it comes and is said; it is repaired, and the log says SOLVED."""
+        self.hasnot(self.check(), key); make(); self.has(self.check(), key); self.check(time.time() + 1); self.assertIn(key.split()[0], self.said()); repair(); self.hasnot(self.check(), key); self.assertIn('SOLVED ' + key.split()[0], self.x.read('queue/log.txt').replace('(', ''))
+
+
+class SetUp(Base):
+    def test_second_run_changes_nothing(self):
+        x, p = self.project(); F = ('agraph.toml', 'STATE.md', 'restart/AGENTS.md', 'restart/RULES.md'); before = [x.read(f) for f in F]
+        r = subprocess.run([sys.executable, R + '/agraph', 'init', x.root, '--no-hooks'], stdin=subprocess.DEVNULL, capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn('nothing, all was there', r.stdout); self.assertEqual(before, [x.read(f) for f in F])
+    def test_check_names_what_is_missing(self):
+        x, p = self.project(); t = x.agraph('check'); self.assertIn('hooks missing', t); self.assertIn('loop is not running', t); os.rename(x.root + '/STATE.md', x.root + '/S'); self.assertIn('STATE.md is missing', x.agraph('check')); x.write('agraph.toml', x.read('agraph.toml') + '\n[wrong]\na = 1\n'); self.assertIn('unknown setting wrong', x.agraph('check'))
+    def test_every_role_can_be_read(self):
+        x, p = self.project()
+        for r in sorted(os.listdir(R + '/roles')): t = x.agraph('role', r[:-3], 'P1', ok=0); self.assertNotIn('{{', t); self.assertIn(x.root, t)
+    def test_hooks_ask_first(self):
+        x, p = self.project(); f = x.root + '/.claude/settings.json'; x.write('.claude/settings.json', json.dumps({'env': {'A': '1'}, 'hooks': {'PostToolUse': [{'matcher': 'Edit', 'hooks': [{'type': 'command', 'command': 'true'}]}]}})); old = util.read(f)
+        t = x.agraph('hooks', '--install', data='', ok=1); self.assertIn('PostToolUse', t); self.assertEqual(old, util.read(f)); x.agraph('hooks', '--install', data='y\n', ok=0); d = util.load(f, {}); self.assertEqual(d['env'], {'A': '1'}); self.assertEqual(len(d['hooks']['PostToolUse']), 2); self.assertIn('already', x.agraph('hooks', '--install', data=''))
+    def test_table_by_command(self):
+        x, p = self.project(); n = E.aid(77); x.agraph('agent', 'add', 'Glaze (P2)', n, '--plain', 'Tries glazes', ok=0); self.assertFalse(handover.missing(x.read('restart/glaze_p2.md')))
+        self.assertIn('already', x.agraph('agent', 'add', 'Glaze (P2)', n)); x.agraph('agent', 'replace', 'Glaze', E.aid(78), ok=0); self.assertEqual([r['id'] for r in p.table() if r['short'] == 'Glaze'], [E.aid(78)]); x.agraph('agent', 'remove', 'Glaze', ok=0); self.assertNotIn('Glaze', x.read('restart/AGENTS.md'))
+
+
+class Alerts(Base):
+    """Each kind of alert once raised and once solved."""
+    def setUp(self):
+        super().setUp(); self.project(); self.wait('main'); self.wait('ops'); self.wait('files', 'never', '--agent', 'restart/resting.md'); self.wait('page')
+    def quiet(self, i, minutes): f = self.x.file(i); t = time.time() - 60 * minutes; os.utime(f, (t, t))
+    def touch(self, f, minutes=0): t = time.time() - 60 * minutes; os.utime(os.path.join(self.x.root, f), (t, t))
+    def new(self, name, n): self.x.begin(E.aid(n), name, 'You go on.', None, 1); self.x.say(E.aid(n), E.turn(5, 'Read')); self.x.agraph('agent', 'replace', name, E.aid(n), ok=0)
+    def test_nothing_wrong_at_first(self): self.assertEqual({k: v[0] for k, v in self.check().items()}, {})
+    def test_stalled_in_a_turn(self): self.solved('STALLED ' + E.CRUST, lambda: self.quiet(E.CRUST, 45), lambda: self.x.say(E.CRUST, E.turn(23, 'Bash')))
+    def test_stalled_without_a_wait(self): self.solved('STALLED ' + E.CRUST, lambda: self.x.say(E.CRUST, E.turn(23, end=True), silent=10), lambda: self.x.say(E.CRUST, E.user()))
+    def test_stalled_operations_goes_to_main(self): self.W[1].kill(); self.W[1].wait(); self.quiet(E.OPS, 10); self.assertEqual(self.check()['STALLED ' + E.OPS][1], 'main'); self.assertIn('STALLED', self.x.read('queue/alerts_main.txt'))
+    def test_deadwait(self):
+        w = dict(id='b2', age=600, jobs=['oven-1'], agent=None); x = self.x; x.say(E.CRUST, dict(type='user', isSidechain=True, timestamp=E.iso(time.time()), message=dict(role='user', content='Command running in background with ID: b2')), E.turn(23, end=True), silent=10); util.save(self.p.q('state.json'), {'oven-1': 'submitted'})
+        with mock.patch.object(agents, 'shells', lambda j: [w]): self.solved('DEADWAIT ' + E.CRUST, lambda: util.save(self.p.q('state.json'), {'oven-1': 'ok'}), lambda: x.say(E.CRUST, E.user()))
+    def test_stopped(self): self.solved('STOPPED ' + E.CRUST, lambda: self.x.say(E.CRUST, E.interrupted(), silent=5), lambda: self.x.say(E.CRUST, E.user())); self.assertIn('STOPPED', self.x.read('queue/alerts_main.txt'))
+    def test_limit(self):
+        x = self.x; self.check(); t = time.time(); I = (E.OPS, E.DIR1, E.CRUST)
+        for i in I: x.say(i, E.limit(round(t + 1800)))
+        b = self.check(); self.hasnot(b, 'LIMIT'); self.hasnot(b, 'STALLED'); b = self.check(t + 2400); self.assertIn('3 agents', b['LIMIT'][0]); self.assertIn('LIMIT', x.read('queue/alerts_main.txt')); self.assertEqual([l.split()[0] for l in x.agraph('wake').splitlines()], list(I))          # operations first, then directors, then the others
+        for i in I: x.say(i, E.user())
+        self.hasnot(self.check(t + 2500), 'LIMIT'); self.assertIn('nobody', x.agraph('wake'))
+    def test_lost(self): self.solved('LOST ' + E.CRUST, lambda: self.x.say(E.CRUST, E.turn(66, 'SubagentHandback', dict(message='HANDOVER'))), lambda: self.new('Oven heat (P2)', 40))
+    def test_prepare_late_ready_successor(self):
+        x = self.x; self.touch('restart/oven.md', 5); self.hasnot(self.check(), 'PREPARE'); x.say(E.CRUST, E.turn(63, 'Bash')); self.has(self.check(), 'PREPARE ' + E.CRUST); f = handover.file(self.p, E.CRUST); r = util.load(f, {}); r['told'] = time.time(); util.save(f, r); self.hasnot(self.check(), 'PREPARE'); self.has(self.check(when(31)), 'LATE ' + E.CRUST)
+        self.assertIn('has not been changed since', x.agraph('handover', 'ready', 'Oven heat (P2)')); x.agraph('handover', 'later', 'Oven heat (P2)', 'in the middle of a scoring', ok=0); self.hasnot(self.check(when(32)), 'LATE')
+        time.sleep(1.1); self.touch('restart/oven.md'); x.agraph('handover', 'ready', 'Oven heat (P2)', ok=0); self.has(self.check(), 'READY-TO-HAND-OVER ' + E.CRUST); self.assertIn('SUCCESSOR', self.said()); self.new('Oven heat (P2)', 41); self.hasnot(self.check(), 'READY-TO'); self.assertEqual(handover.requests(self.p), {})
+    def test_incomplete_file_cannot_be_ready(self): self.x.write('restart/oven.md', '# x\n## Task\n'); self.assertIn('no section', self.x.agraph('handover', 'ready', 'Oven heat'))
+    def test_orphan(self):
+        w = dict(id='b1', age=7200, jobs=[], agent=None); x = self.x; x.begin(E.aid(50), 'Left over', 'You did something.', None, 300); x.say(E.aid(50), dict(type='user', isSidechain=True, timestamp=E.iso(time.time() - 9000), message=dict(role='user', content='Command running in background with ID: b1')), E.turn(9, 'SubagentHandback', {}), silent=120); self.hasnot(self.check(), 'ORPHAN')
+        with mock.patch.object(agents, 'shells', lambda j: [w]): self.has(self.check(), 'ORPHAN')
+        self.hasnot(self.check(), 'ORPHAN')
+    def test_missing(self): self.solved('MISSING restart/oven.md', lambda: os.rename(self.x.root + '/restart/oven.md', self.x.root + '/o'), lambda: os.rename(self.x.root + '/o', self.x.root + '/restart/oven.md'))
+    def test_layout(self): t = self.x.read('restart/oven.md'); self.solved('LAYOUT', lambda: self.x.write('restart/oven.md', t.replace('## Next', '## Later')), lambda: self.x.write('restart/oven.md', t))
+    def test_old(self): self.solved('OLD restart/oven.md', lambda: self.touch('restart/oven.md', 240), lambda: self.touch('restart/oven.md'))
+    def test_not_old_while_only_waiting(self): self.touch('restart/resting.md', 540); self.quiet(E.PROOF, 535); self.hasnot(self.check(), 'OLD restart/resting.md')
+    def test_extra(self): self.solved('EXTRA', lambda: self.x.write('restart/old_thing.md', 'x'), lambda: os.rename(self.x.root + '/restart/old_thing.md', self.x.root + '/archive/old_thing.md'))
+    def test_draft(self): self.solved('DRAFT', lambda: self.x.write('p1/main.pdf', 'x'), lambda: self.x.write('pages/p1/index.html', 'x', when(1)))
+    def test_ready(self): self.solved('READY REST-SCORE', lambda: self.x.write('experiments/results/rest_long/heights_2.json', '[]'), lambda: self.x.write('experiments/results/rest_long/SUMMARY.md', '# Long rests\n')); self.assertIn('READY REST-SCORE', self.x.read('queue/alerts_main.txt'))
+    def test_broken_pipeline(self): t = self.x.read('restart/pipeline.json'); self.solved('READY PIPELINE', lambda: self.x.write('restart/pipeline.json', t + ']'), lambda: self.x.write('restart/pipeline.json', t))
+    def test_record(self):
+        x = self.x; f = 'experiments/results/oven/SUMMARY.md'
+        def enter(): self.assertIn('does not name', x.agraph('entered', f, ok=1)); x.write('STATE.md', x.read('STATE.md') + '- Oven (oven/SUMMARY.md): FAILED\n'); x.agraph('entered', f, ok=0)
+        self.solved('RECORD ' + f, lambda: x.write(f, '# Oven\n'), enter); x.write(f, '# Oven, corrected\n'); self.has(self.check(), 'RECORD ' + f)
+    def test_failed_and_never(self):
+        x = self.x; x.write('queue/3_oven.txt', 'job oven-a : exit 3\n# after oven-a\njob oven-b : true\n'); x.write('queue/2_resting.txt', ''); self.hasnot(self.check(), 'FAILED'); end = time.time() + 40
+        while time.time() < end and util.load(self.p.q('state.json'), {}).get('oven-a') != 'failed': jobqueue.turn(self.p); time.sleep(.3)
+        b = self.check(); self.has(b, 'FAILED oven-a'); self.has(b, 'NEVER oven-b'); x.agraph('settled', 'oven-a', ok=0); x.write('queue/3_oven.txt', x.read('queue/3_oven.txt') + '# dropped oven-b\n'); b = self.check(); self.hasnot(b, 'FAILED'); self.hasnot(b, 'NEVER')
+    def test_line(self): self.solved('LINE', lambda: self.x.write('queue/4_x.txt', 'jbo wrong : true\n'), lambda: self.x.write('queue/4_x.txt', ''))
+    def test_idle_and_quiet(self):
+        r = [dict(name='j', mark='IDLE QUIET', age=90, gpu=0, cpu='0', quiet=80, last='')]; ok = [dict(r[0], mark='ok')]; self.hasnot(self.check(), 'IDLE')
+        with mock.patch.object(jobs, 'look', lambda p: (r, ['x'])): b = self.check(); self.has(b, 'IDLE j'); self.has(b, 'QUIET j'); self.assertNotIn('IDLE', self.said()); self.check(when(1)); self.assertIn('IDLE', self.said())          # only when seen twice
+        with mock.patch.object(jobs, 'look', lambda p: (ok, ['x'])): self.hasnot(self.check(), 'IDLE')
+        self.assertIn('SOLVED IDLE', self.x.read('queue/log.txt'))
+    def test_page(self):
+        self.x.agraph('draw'); f = self.p.q('page_agents.json'); self.assertIn('behind', util.load(f, {})); self.hasnot(self.check(), 'PAGE'); self.has(self.check(when(20)), 'PAGE agents'); self.x.agraph('uploaded', 'agents', 'v1', ok=0); self.hasnot(self.check(when(20)), 'PAGE agents'); self.x.agraph('draw'); self.assertNotIn('behind', util.load(f, {}))
+    def test_refused_page(self):
+        x = self.x; x.agraph('draw'); old = x.read('pages/agents/index.html'); g = x.read('restart/oven.md'); x.write('restart/oven.md', g.replace('None yet', 'token gh' + 'p_' + 'a' * 36)); x.agraph('draw'); self.assertEqual(old, x.read('pages/agents/index.html')); self.has(self.check(), 'REFUSED agents'); x.write('restart/oven.md', g); x.agraph('draw'); self.hasnot(self.check(), 'REFUSED')
+    def test_wake_main(self): self.W[0].kill(); self.W[0].wait(); self.touch('queue/waits/main.json', 9); self.has(self.check(), 'WAKE main'); self.wait('main'); time.sleep(1); self.hasnot(self.check(), 'WAKE')
+    def test_main_session_full(self):
+        x = self.x; x.say('main', E.turn(64, side=False, end=True)); self.check(); self.assertEqual(self.W[0].wait(20), 0); self.assertIn('main session is 64 % full', self.W[0].communicate()[0]); x.say('main', dict(type='system', subtype='compact_boundary', timestamp=E.iso(time.time()), compactMetadata=dict(preTokens=350000))); self.check(); self.assertEqual(handover.requests(self.p), {}); self.assertEqual(util.load(self.p.q('agents.json'), {})['main']['summaries'], 1)
+    def test_check_that_breaks(self):
+        self.hasnot(self.check(), 'CHECK')
+        with mock.patch.object(steps, 'look', side_effect=ValueError('x')): self.has(self.check(), 'CHECK steps')
+        self.hasnot(self.check(), 'CHECK')
+    def test_repeated_and_escalated(self):
+        t = time.time(); a = lambda m: alerts.update(self.p, {'X 1': ('X one', 'ops')}, t + 60 * m); n = lambda f: self.x.read(f'queue/{f}.txt').count('X one'); a(0); a(15); self.assertEqual(n('alerts'), 1); a(60); self.assertEqual((n('alerts'), n('alerts_main')), (2, 0)); a(121); self.assertEqual((n('alerts'), n('alerts_main')), (3, 1))
+    def test_git_and_copy(self):
+        x = self.x; g = self.p.q('git.json'); self.solved('GIT', lambda: util.save(g, dict(since=time.time() - 5 * 3600, error='x')), lambda: x.agraph('save')); backup(x, 'copy'); self.p = Project(x.root); s = util.load(g, {}); s['since'] = time.time() - 3 * 86400; util.save(g, s); self.has(self.check(), 'COPY'); x.agraph('backup', ok=0); self.hasnot(self.check(), 'COPY')
+    def test_large_and_secret(self):
+        x = self.x; old = time.time() - 100; x.write('data/big.csv', 'x' * 1_200_000, old); x.write('code/key.py', 'k = "gh' + 'p_' + 'b' * 36 + '"', old); x.agraph('save'); b = self.check(); self.has(b, 'LARGE data/big.csv'); self.has(b, 'SECRET code/key.py'); t = subprocess.run(['git', '-C', x.root, 'ls-files'], capture_output=True, text=True).stdout; self.assertNotIn('key.py', t); self.assertNotIn('big.csv', t)
+        x.write('git_left_out.txt', 'data/big.csv\n'); x.write('code/key.py', 'k = 1\n', old); x.agraph('save'); b = self.check(); self.hasnot(b, 'LARGE'); self.hasnot(b, 'SECRET')
+
+
+def backup(x, place): x.write('agraph.toml', x.read('agraph.toml').replace('kind = "none"                 # "folder"', 'kind = "folder" #').replace('place = ""', f'place = "{place}"'))
+
+
+class Hooks(Base):
+    def hook(self, event, session=E.SESSION, **d):
+        r = subprocess.run(['sh', '-c', hooks.command(self.p, event)], input=json.dumps(dict(dict(session_id=session, hook_event_name=event, cwd=self.x.root), **d)), capture_output=True, text=True); self.assertEqual((r.returncode, r.stderr), (0, '')); return json.loads(r.stdout)['hookSpecificOutput']['additionalContext'] if r.stdout.strip() else ''
+    def test_request_reaches_the_agent_itself(self):
+        x, p = self.project(); self.assertEqual(self.hook('PostToolUse', agent_id=E.CRUST), ''); x.say(E.CRUST, E.turn(63, 'Bash')); agents.look(p); self.assertEqual(self.hook('PostToolUse', agent_id=E.DIR1), ''); self.assertEqual(self.hook('PostToolUse'), ''); t = self.hook('PostToolUse', agent_id=E.CRUST)
+        self.assertIn('63 % full', t); self.assertIn('restart/oven.md', t); self.assertEqual(self.hook('PostToolUse', agent_id=E.CRUST), ''); self.hasnot(loop.collect(p), 'PREPARE')          # once, not at every tool call
+    def test_after_compaction(self): x, p = self.project(); self.assertIn('You are the main session of bread', self.hook('SessionStart', source='compact')); self.assertEqual(self.hook('SessionStart', session='other', source='compact'), '')
+    def test_long_restart_file_says_that_it_is_cut(self): x, p = self.project(); x.write('restart/main_session.md', '# x\n' + 'y ' * 9000); t = self.hook('SessionStart', source='compact'); self.assertLess(len(t), 10000); self.assertIn('read the rest', t)
+    def test_after_a_limit(self): x, p = self.project(); agents.look(p); self.assertEqual(self.hook('UserPromptSubmit', prompt='x'), ''); x.say(E.DIR1, E.limit(round(time.time()) - 5)); agents.look(p); self.assertIn(E.DIR1, self.hook('UserPromptSubmit', prompt='go on'))
+
+
+class Loop(Base):
+    def state(self, n, p=None): return util.load((p or self.p).q('state.json'), {}).get(n)
+    def until(self, f, s=40):
+        end = time.time() + s
+        while time.time() < end and not f(): time.sleep(.4)
+        self.assertTrue(f())
+    def test_whole_example(self):
+        x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[checks]\nturn_seconds = 3\n\n[context]').replace('at_once = 2', 'at_once = 1')); w = self.wait('jobs', 'rest-long-1', 'rest-long-2', '--agent', 'restart/resting.md'); m = self.wait('main')
+        x.agraph('start', ok=0); self.addCleanup(x.agraph, 'end'); self.assertIn('already running', x.agraph('start')); self.assertEqual(w.wait(60), 0); self.assertIn('rest-long-2 ok', w.communicate()[0]); self.assertTrue(x.read('experiments/results/rest_long/heights_2.json'))
+        for n in ('agents', 'experiments'): self.until(lambda: '<html' in x.read(f'pages/{n}/index.html'), 15); self.assertEqual(clean.bad(p, x.read(f'pages/{n}/index.html')), [])
+        x.agraph('pause', ok=0); m = m if m.poll() is None else self.wait('main'); x.write('queue/1_new.txt', 'job new-1 : echo hello\n'); os.utime(x.root + '/restart/oven.md', (1, 1)); time.sleep(6); self.assertIsNone(self.state('new-1')); self.assertNotIn('OLD', x.read('queue/alerts.txt')); self.assertIn('PAUSED', x.agraph('status'))
+        x.agraph('resume', ok=0); self.assertIn("owner's switch", m.communicate(timeout=20)[0]); self.until(lambda: self.state('new-1') == 'ok'); self.assertIn('hello', x.read('queue/logs/new-1.log')); self.assertNotIn('error', x.read('queue/log.txt')); x.agraph('end', ok=0); self.assertIn('was not running', x.agraph('end'))
+    def test_loads_itself_again(self):
+        x, p = self.project(); x.agraph('start', ok=0); self.addCleanup(x.agraph, 'end'); time.sleep(2); t = x.read('agraph.toml'); x.write('agraph.toml', t.replace('share = 60', 'share = 55')); self.until(lambda: 'loaded again' in x.read('queue/log.txt')); x.write('agraph.toml', t + '\n[[[ broken'); self.until(lambda: 'old ones go on' in x.read('queue/log.txt')); x.write('agraph.toml', t); self.assertIn('loop running', x.agraph('status'))
+    def test_no_jobs_at_all(self):
+        x, p = self.project('none'); loop.main(p, once=True); self.assertNotIn('error', x.read('queue/log.txt')); self.assertIn('<html', x.read('pages/agents/index.html')); x.write('queue/1_a.txt', 'job a : true\n'); self.has(loop.collect(p), 'NOJOBS'); jobqueue.turn(p); self.assertIsNone(self.state('a'))
+    def test_two_projects_side_by_side(self):
+        x, p = self.project(); y = fresh(session='00000000-0000-4000-8000-000000000002'); q = Project(y.root); y.say(E.CRUST, E.turn(70, 'Bash')); self.hasnot(loop.collect(p), 'PREPARE'); self.has(loop.collect(q), 'PREPARE ' + E.CRUST)
+        for z in (x, y): z.agraph('start', ok=0); self.addCleanup(z.agraph, 'end')
+        x.agraph('pause'); self.assertIn('PAUSED', x.agraph('status')); self.assertNotIn('PAUSED', y.agraph('status')); x.agraph('end', ok=0); self.assertIn('loop running', y.agraph('status'))
+    def test_two_projects_in_one_session_folder(self):
+        x, p = self.project(); d = os.path.join(os.path.dirname(x.root), 'second'); subprocess.run([sys.executable, R + '/agraph', 'init', d, '--session-folder', x.root, '--no-hooks'], stdin=subprocess.DEVNULL, check=True, capture_output=True); f = d + '/agraph.toml'; util.write(f, util.read(f).replace('[claude]\n', f'[claude]\nhome = "{x.claude}"\n')); q = Project(d); self.assertEqual(q.transcripts(), p.transcripts()); util.write(q.file('main_id'), 'another\n'); self.assertEqual(transcripts.Session(q).files, {})
+        self.assertEqual((hooks.install(p, True)[0], hooks.install(q, True)[0]), (0, 0)); self.assertEqual(len(util.load(hooks.settings(p), {})['hooks']['PostToolUse']), 2)
+
+
+class Jobs(Base):
+    def test_a_killed_job_is_noticed(self):
+        x, p = self.project(); x.write('queue/1_k.txt', 'job sleeper : sleep 60\n'); jobqueue.turn(p); r = util.load(jobs.record(p, 'sleeper'), {}); time.sleep(1); self.assertTrue(jobs.look(p)[0]); os.killpg(r['pid'], 9); time.sleep(5.2); jobqueue.turn(p); self.assertEqual(util.load(p.q('state.json'), {})['sleeper'], 'failed'); self.assertIn('KILLED', x.read('queue/log.txt'))
+    def test_order_priority_and_room(self): x, p = self.project(); x.write('queue/1_a.txt', 'job a1 : sleep 3\njob a2 : sleep 3\njob a3 : true\n'); jobqueue.turn(p); self.assertEqual(util.load(p.q('state.json'), {}), {'a1': 'submitted', 'a2': 'submitted'})
+    def test_own_launcher(self):
+        x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[[jobs.launcher]]\npattern = \'^(?:A=1 )?\\./go\\.sh (?P<name>[a-z0-9-]+) .+$\'\nfolder = "code"\n\n[context]')); x.write('code/go.sh', '#!/bin/sh\n[ -e full ] && echo "10 jobs already running" && exit 1\necho "job $1 created"\n'); os.chmod(x.root + '/code/go.sh', 0o755); x.write('queue/1_o.txt', "A=1 ./go.sh mine 'x'\n"); p = Project(x.root); x.write('code/full', ''); jobqueue.turn(p); self.assertNotIn('mine', util.load(p.q('state.json'), {})); os.rename(x.root + '/code/full', x.root + '/code/empty'); jobqueue.turn(p); self.assertEqual(util.load(p.q('state.json'), {})['mine'], 'submitted')
+    def test_cluster(self):
+        """kubectl is a script that keeps jobs in a folder."""
+        x, p = self.project('kubernetes'); k = x.root + '/kubectl'; x.write('kubectl', KUBECTL.replace('PYTHON', sys.executable)); os.chmod(k, 0o755); x.write('agraph.toml', 'settle_seconds = 0\n' + x.read('agraph.toml') + f'\n[jobs.kubernetes]\nkubectl = "{k}"\nprefix = "bread-"\nlabel = "study=bread"\nnamespace = "kitchen"\n'); p = Project(x.root); os.makedirs(x.root + '/cluster_state'); S = lambda: util.load(p.q('state.json'), {})
+        x.write('queue/1_c.txt', "job c1 cpu=2 mem=8 gpu=1 : python3 bake.py 'a b' --x \"1\"\njob c2 : true\njob c3 : true\n"); jobqueue.turn(p); self.assertEqual(S(), {'c1': 'submitted', 'c2': 'submitted'}); m = x.read('cluster_state/bread-c1.yaml'); self.assertIn('nvidia.com/gpu: "1"', m); self.assertNotIn('{{', m); self.assertIn(json.dumps("python3 bake.py 'a b' --x \"1\""), m); self.assertNotIn('nvidia', x.read('cluster_state/bread-c2.yaml'))
+        self.assertEqual({j['name'] for j in jobs.look(p)[0]}, {'c1', 'c2'}); x.write('cluster_state/bread-c1.done', 'succeeded'); x.write('cluster_state/bread-c2.done', 'failed'); jobqueue.turn(p); self.assertEqual(S(), {'c1': 'ok', 'c2': 'failed', 'c3': 'submitted'}); self.has(jobqueue.alerts(p), 'FAILED c2'); self.assertNotIn('delete', x.read('cluster_state/calls')); self.assertIn('bread-i-a', x.agraph('shell', 'start', 'a')); self.assertIn('generateName: bread-i-a-', x.read('cluster_state/pod.yaml'))
+
+
+KUBECTL = '''#!PYTHON
+import glob, json, os, re, sys, time
+d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cluster_state'); a = sys.argv[1:]; open(d + '/calls', 'a').write(' '.join(a) + '\\n'); assert a[:2] == ['-n', 'kitchen']; a = a[2:]
+N = sorted(os.path.basename(f)[:-5] for f in glob.glob(d + '/bread-*.yaml')); done = lambda n: open(f'{d}/{n}.done').read() if os.path.exists(f'{d}/{n}.done') else ''
+if a[0] == 'create':
+    t = sys.stdin.read()
+    if 'kind: Pod' in t: open(d + '/pod.yaml', 'w').write(t); print('pod/bread-i-a-x created'); sys.exit()
+    n = re.search(r'name: (bread-\\S+)', t)[1]
+    if n in N: sys.exit('already exists')
+    open(f'{d}/{n}.yaml', 'w').write(t); print(f'job.batch/{n} created')
+elif a[:2] == ['get', 'jobs']: print(json.dumps(dict(items=[dict(metadata=dict(name=n), spec={}, status={done(n): 1} if done(n) else dict(active=1)) for n in N])))
+elif a[:2] == ['get', 'pods']: print(json.dumps(dict(items=[] if 'interactive' in a[3] else [dict(metadata=dict(name=n + '-abcde', creationTimestamp=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), labels={'job-name': n}), status=dict(phase='Running'), spec=dict(containers=[{}])) for n in N if not done(n)])))
+elif a[0] == 'top': print(a[2], '900m', '10Mi')
+elif a[0] == 'logs': print('2030-01-01T00:00:00Z a line')
+'''
+
+
+class Copies(Base):
+    def test_commit_and_backup_can_be_restored(self):
+        x, p = self.project('none'); backup(x, '../copy'); old = time.time() - 100
+        for d, _, fs in os.walk(x.root):
+            for f in fs: '/.git' not in d and os.utime(os.path.join(d, f), (old, old))
+        self.assertIn('files saved', x.agraph('save')); g = lambda *a: subprocess.run(['git', '-C', x.root, *a], capture_output=True, text=True).stdout; self.assertIn('restart/oven.md', g('ls-files')); self.assertNotIn('queue/', g('ls-files')); self.assertEqual(g('remote'), ''); time.sleep(3); c = os.path.join(os.path.dirname(x.root), 'copy'); x.agraph('backup'); x.write('notes/new.md', 'new', old); x.agraph('save'); time.sleep(1.1); x.agraph('backup', ok=0); B = sorted(os.listdir(c)); self.assertEqual(len(B), 2); self.assertIn('_full_', B[0])
+        r = os.path.dirname(x.root) + '/restored'; subprocess.run(['git', 'clone', '-q', '-b', 'main', os.path.join(c, B[0]), r], check=True, capture_output=True); subprocess.run(['git', '-C', r, 'pull', '-q', '--ff-only', os.path.join(c, B[1]), 'main'], check=True, capture_output=True); self.assertEqual(util.read(r + '/notes/new.md'), 'new'); self.assertIn('nothing new', x.agraph('backup'))
+
+
+class Pages(Base):
+    def data(self): return json.loads(re.search(r'<script type="application/json" id="d">(.*?)</script>', self.x.read('pages/agents/index.html'), re.S)[1])
+    def test_agents_page(self):
+        x, p = self.project(); agents.look(p); x.agraph('draw'); D = self.data(); A = {a['id']: a for a in D['agents']}; self.assertEqual((A[E.WRITER]['boss'], A[E.LEAD]['boss'], A[E.DIR1]['boss']), (E.LEAD, E.DIR1, 'main')); self.assertEqual(A[E.PROOF]['before'], [E.OLD]); self.assertNotIn('kept back', json.dumps(D)); self.assertEqual([r['at'] for r in D['rounds']], [['writer'], ['director']])
+    def test_no_personal_data(self):
+        x, p = self.project(); u = os.path.expanduser('~'); x.write('restart/oven.md', x.read('restart/oven.md').replace('None yet.', f'{u}/secret/place and somebody{chr(64)}mail.invalid and {x.root}/notes/a.md')); agents.look(p); x.agraph('draw'); h = x.read('pages/agents/index.html'); self.assertNotIn(u, h); self.assertNotIn('mail.invalid', h); self.assertIn('notes/a.md', h); self.assertEqual(clean.bad(p, h), [])
+    def test_one_paper_three_papers_none(self):
+        x, p = self.project(); t = x.read('agraph.toml').split('[[paper]]')[0]
+        for n in (0, 1, 3): x.write('agraph.toml', t + ''.join(f'\n[[paper]]\nkey = "P{i + 1}"\ntitle = "T{i + 1}"\n' for i in range(n))); agents.look(Project(x.root)); self.assertIn('drawn', x.agraph('draw')); self.assertEqual(len(self.data()['papers']), n + 1)
+
+
+if __name__ == '__main__': unittest.main()

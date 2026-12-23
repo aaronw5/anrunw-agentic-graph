@@ -1,0 +1,14 @@
+# Interactive pod for short checks: ends by itself after 20 minutes without a command, or after 2 hours.
+apiVersion: v1
+kind: Pod
+metadata:
+  generateName: {{name}}-
+  labels: {"{{label_key}}": "{{label_value}}", session: interactive}
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 7200
+  containers:
+  - name: main
+    image: python:3.12
+    command: ["/bin/bash", "-c", "touch /tmp/used; while [ ! -e /tmp/stop ] && [ -n \"$(find /tmp/used -mmin -20)\" ]; do sleep 10; done"]
+    resources: {requests: {cpu: "1", memory: 4Gi}, limits: {cpu: "1", memory: 4Gi}}

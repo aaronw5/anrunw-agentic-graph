@@ -1,0 +1,93 @@
+# Every setting with its default. A project overrides what it needs in its own agraph.toml; nothing else is configured anywhere.
+# Folders and files are relative to the project folder (the folder of agraph.toml).
+
+[project]
+name = "project"
+
+[folders]
+restart = "restart"                 # restart file of every agent
+done = "restart/done"               # empty files that say "this next step has been taken"
+archive = "archive"                 # old versions; nothing is deleted
+notes = "notes"
+plans = "experiments/plans"         # predictions, stored before the data are read
+results = "experiments/results"     # one folder per study
+queue = "queue"                     # everything the loop writes
+pages = "pages"                     # web pages drawn by scripts
+
+[files]
+state = "STATE.md"                  # one entry per result, failures included
+ledger = "experiments/LEDGER.md"    # one line per job
+rules = "restart/RULES.md"          # rules for every agent
+agents = "restart/AGENTS.md"        # table of the agents at work
+main = "restart/main_session.md"    # restart file of the main session
+main_id = "restart/MAIN_SESSION"    # session id of the main session, newest last
+pipeline = "restart/pipeline.json"  # next steps and the files that start them
+entered = "experiments/results_entered.json"
+pages = "pages/PAGES.md"            # address of each web page
+results = ["SUMMARY.md", "*_judged*.md"]   # names of files that hold a scored result
+closed = []                         # path patterns that no page may show
+
+[claude]
+home = "~/.claude"
+session_folder = "."                # folder in which Claude Code is started for this project
+
+[context]
+size = 370000                       # tokens at which Claude Code summarizes a conversation by itself ("agraph check" shows what was seen)
+share = 60                          # per cent of it at which an agent is asked to hand over
+
+[checks]
+turn_seconds = 90                   # one turn of the loop
+every_minutes = 15                  # agents, notes, jobs, next steps
+silent_minutes = 30                 # an agent in the middle of a turn that writes nothing for this long is stuck
+notes_hours = 2.5                   # a restart file may lag behind its agent's work by this much
+repeat_minutes = 60                 # an open alert is said again
+escalate_minutes = 120              # then the main session is told as well
+late_minutes = 30                   # after a request to hand over
+round_minutes = 120                 # regular round of the operations agent
+page_minutes = 15                   # the web copy may be behind by this much
+page_hours = 1                      # web copy renewed at least this often
+
+[jobs]
+kind = "none"                       # "none", "local" or "kubernetes"
+at_once = 2                         # jobs of this project at the same time
+idle_minutes = 10                   # time a job has for its start before it can be called idle
+# launchers of your own, tried before the built-in "job" line. The pattern names the job (?P<name>...); the line itself is run as typed:
+# [[jobs.launcher]]
+# pattern = '^\./submit\.sh (?P<name>[a-z0-9-]+) (?P<cpu>\d+) (?P<mem>\d+) .+$'
+# folder = "experiments"
+launcher = []
+
+[jobs.kubernetes]
+kubectl = "kubectl"
+namespace = ""
+prefix = ""                         # start of the name of every job of this project
+label = ""                          # key=value on every job of this project
+manifest = "cluster/job.yaml"
+shell_manifest = "cluster/shell.yaml"
+shells_at_once = 2                  # interactive pods
+helper = ""                         # optional, e.g. "deploy/helper": a pod that mounts the volume, to read logs and take backups
+log_folder = ""                     # with a helper: folder on the volume with one <job>.log per job
+
+[git]
+on = true                           # local commits; never a remote, never a push
+every_minutes = 60
+limit_bytes = 5000000               # larger files are named and left out
+data_limit_bytes = 1000000          # the same for json, jsonl, csv, tsv
+trailer = ""                        # last lines of every commit message
+
+[backup]
+kind = "none"                       # "none", "folder" or "kubernetes" (through the helper pod)
+place = ""                          # a folder, e.g. on another disk or on the volume
+every_hours = 24
+
+[private]
+words = []                          # taken out of every web page, besides the user name and the home folder
+words_file = ""                     # the same, one word per line, in a file outside the project
+
+# One block per paper. "key" stands in brackets behind the names of its agents, e.g. "Director (P1)".
+# [[paper]]
+# key = "P1"
+# title = "Paper 1"
+# subject = "one line for the owner"
+# draft = "paper1/main.pdf"         # when it changes, its web page is due
+# page = "pages/paper1/index.html"

@@ -1,0 +1,3 @@
+#!/bin/sh
+# the message of a commit is public too
+exec python3 "$(git rev-parse --show-toplevel)/tools/leakcheck.py" --message "$1"
