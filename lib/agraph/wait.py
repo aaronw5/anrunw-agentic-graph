@@ -1,43 +1,88 @@
-"""Waiting without tokens: an agent starts one of these in the background and ends its turn; when the command ends, Claude Code wakes the agent.
-  agraph wait ops                         a new line in queue/alerts.txt, or a regular round (checks.round_minutes)
-  agraph wait main                        a new line in queue/alerts_main.txt, or the owner's switch (pause, stop, resume)
-  agraph wait page                        the web copy of the pages is behind
-  agraph wait jobs <name> ... --agent <restart file>      all these jobs have ended
-  agraph wait files <path> ... --agent <restart file>     all these files exist
-It also ends when this agent is asked to hand over, and (ops, main) when the loop has stopped. Start it again after every wake-up."""
+"""Waiting without a model: the command ends when there is something to do.
+  agraph wait ops                                         a new line in queue/alerts.txt, or a regular round (checks.round_minutes)
+  agraph wait main                                        a new line in queue/alerts_main.txt, or the user's switch (pause, stop, resume)
+  agraph wait page                                        the web copy of the pages is behind
+  agraph wait jobs <name> ... --agent "<your name>"       all these jobs have ended
+  agraph wait files <path> ... --agent "<your name>"      all these files exist
+  agraph wait message --agent "<your name>"               somebody writes to you
+Every wait also ends when this agent gets a message or is asked to hand over, and (ops, main) when the loop has stopped. Start it again after every wake-up.
+How to use it: a program that wakes an agent at the end of a background command: start it in the background and end the turn. Any other program: run it in the foreground;
+  if the program cuts long commands off, add --minutes <less than that>: it ends in time with "Nothing yet", and you start it again.
+  With --then-wake the command returns at once, the loop does the waiting and wakes the agent at its end (only where "agraph programs" says that a script can wake it)."""
 import glob, os, time
-from . import handover, util, web
-from .agents import waits
+from . import adapters, handover, mail, util, web
+KINDS = ('ops', 'main', 'page', 'jobs', 'files', 'message')
 
 
-def main(p, what, names, agent):
-    now = time.time(); kind = what if what in ('ops', 'main', 'page') else str(os.getpid()); me = p.q('waits', kind + '.json')
-    ops = p.ops(); agent = agent or (p['files.main'] if what == 'main' else ops['file'] if what == 'ops' and ops else None); row = next((r for r in p.table() if agent in (r['file'], r['name'], r['short'], r['id'])), None) if agent else None
-    if agent and what not in ('main',) and not row: return 1, f'no agent "{agent}" in {p["files.agents"]}; give its restart file or its name'
+def main(p, what, names, agent, minutes=None, then_wake=False):
+    row = p.named(agent) if agent else p.ops() if what == 'ops' else None
+    if agent and not row and not (what == 'main' or agent in ('main', p['files.main'])): return 1, f'no agent "{agent}" in {p["files.agents"]}'
     if what in ('jobs', 'files') and not names: return 1, __doc__
-    d = dict(pid=os.getpid(), since=now, agent=row['file'] if row else agent, what=what, names=names, jobs=names if what == 'jobs' else [])
-    f = p.q('alerts.txt' if what == 'ops' else 'alerts_main.txt'); lines = lambda: util.read(f).splitlines(); n = len(lines()); was = p.paused(); asked0 = who(p, what, row); beat = 0
+    if what == 'message' and not row: return 1, 'agraph wait message needs --agent "<your name>"'
+    i = 'main' if what == 'main' or agent in ('main', p['files.main']) else row['id'] if row else None; now = time.time(); r = handover.requests(p).get(i) if i else None
+    d = dict(pid=os.getpid(), since=now, id=i, agent=row['file'] if row else p['files.main'] if i == 'main' else None, what=what, names=names, jobs=names if what == 'jobs' else [], lines=len(lines(p, what)), paused=p.paused(), asked=(r or {}).get('asked'), minutes=minutes)
+    if then_wake:
+        if not i or not adapters.target(p, i)[0].can_wake: return 1, '--then-wake needs --agent, and a program that a script can wake (agraph programs)'
+        util.save(p.q('later', i + '.json'), dict(d, pid=None)); return 0, 'The loop waits for you and wakes you when it is over. End your turn now.'
+    me = p.q('waits', (what if what in ('ops', 'main', 'page') else str(os.getpid())) + '.json'); beat = 0
     while True:
         if time.time() - beat > 20: util.save(me, d); beat = time.time()
-        if what in ('ops', 'main'):
-            L = lines()
-            if len(L) > n: time.sleep(3); return 0, '\n'.join(lines()[n:])
-            if (util.age(p.q('alive')) or 1e9) > max(1200, 5 * p['checks.turn_seconds']): return 0, 'The loop has stopped: agraph start'
-        if what == 'main' and p.paused() != was: return 0, f"The owner's switch: was '{was or 'running'}', is now '{p.paused() or 'running'}'. What to do: agraph role main, section \"Pause and stop\"."
-        if what == 'ops' and time.time() - now > p['checks.round_minutes'] * 60: return 0, 'Regular round.'
-        if what == 'page':
-            B = web.behind(p)
-            if B: return 0, 'The web copy is behind. ' + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' Steps: agraph role page'
-        if what == 'jobs':
-            s = util.load(p.q('state.json'), {})
-            if all(s.get(x) in ('ok', 'failed', 'refused', 'settled') for x in names): return 0, 'All ended: ' + ', '.join(f'{x} {s[x]}' for x in names)
-        if what == 'files' and all(glob.glob(p.at(x)) for x in names): return 0, 'All here: ' + ', '.join(names)
-        r = who(p, what, row)
-        if r and r['state'] == 'asked' and (not asked0 or r['asked'] != asked0['asked']) or r and r['state'] == 'asked' and not r.get('told'):
-            r['told'] = time.time(); util.save(handover.file(p, r['id']), r); return 0, handover.message(p, r)
-        time.sleep(p.c.get('wait_seconds', 5))
+        t = own(p, i, d) or due(p, d)
+        if t: break
+        if minutes is not None and time.time() - now > minutes * 60: return 0, 'Nothing yet. Start the same command again.'
+        time.sleep(p['checks.wait_seconds'])
+    while i and minutes is None and float(util.read(p.q('LIMIT')).strip() or 0) > time.time(): time.sleep(20)          # during a usage limit a wake-up would be lost
+    return 0, t
 
 
-def who(p, what, row):
-    i = 'main' if what == 'main' else row['id'] if row else None
-    return handover.requests(p).get(i) if i else None
+def lines(p, what): return util.read(p.q('alerts.txt' if what == 'ops' else 'alerts_main.txt')).splitlines()
+
+
+def own(p, i, d):
+    """What concerns the agent itself comes first: messages, and the request to hand over"""
+    if not i: return ''
+    t = mail.take(p, i)
+    if t: return t
+    r = handover.requests(p).get(i)
+    if r and r['state'] == 'asked' and (not r.get('told') or r['asked'] != d.get('asked')): r['told'] = time.time(); util.save(handover.file(p, i), r); return handover.message(p, r)
+    return ''
+
+
+def due(p, d):
+    """Is the wait d over? -> what to say, or ''"""
+    what, names = d['what'], d['names']
+    if what == 'main' and p.paused() != d['paused']: return f"The user's switch: was '{d['paused'] or 'running'}', is now '{p.paused() or 'running'}'. What to do: agraph role main, section \"Pause and stop\"."
+    if what in ('ops', 'main'):
+        if len(lines(p, what)) > d['lines']: time.sleep(3); return '\n'.join(lines(p, what)[d['lines']:])
+        if (util.age(p.q('alive')) or 1e9) > max(1200, 5 * p['checks.turn_seconds']): return 'The loop has stopped: agraph start'
+    if what == 'ops' and time.time() - d['since'] > p['checks.round_minutes'] * 60: return 'Regular round.'
+    if what == 'page':
+        B = web.behind(p)
+        if B: return 'The web copy is behind. ' + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' Steps: agraph role page'
+    if what == 'jobs':
+        s = util.load(p.q('state.json'), {})
+        if all(s.get(x) in ('ok', 'failed', 'refused', 'settled') for x in names): return 'All ended: ' + ', '.join(f'{x} {s[x]}' for x in names)
+    if what == 'files' and all(glob.glob(p.at(x)) for x in names): return 'All here: ' + ', '.join(names)
+    return ''
+
+
+def later(p): return {os.path.basename(f)[:-5]: util.load(f, None) for f in glob.glob(glob.escape(p.q('later')) + '/*.json')}
+
+
+def serve(p, D, say):
+    """Called by the loop at every turn: agents whose program a script can wake, and who are not at work, get what has come for them: the end of their wait, messages, the request to hand over."""
+    W = later(p); f = p.q('woken.json'); woken = util.load(f, {}); state = {x['id']: x['state'] for x in D['agents']}; state['main'] = D['main']['state']
+    for i in set(W) | {i for i in state if mail.waiting(p, i)} | set(handover.requests(p)):
+        a, to = adapters.target(p, i)
+        if not a.can_wake or not to or state.get(i) in (None, 'WORKS', 'LIMIT', 'ENDED', 'STOPPED') or time.time() - woken.get(i, 0) < 120: continue
+        d = W.get(i); r = handover.requests(p).get(i); m = mail.waiting(p, i); t = [mail.text(p, m)] if m else []
+        if r and r['state'] == 'asked' and not r.get('told'): t.append(handover.message(p, r))
+        if d and (due(p, d) or t): t.append(due(p, d) or 'Your wait has been ended by this message; start it again if you still need it.')
+        t = '\n\n'.join(x for x in t if x)
+        if not t: continue
+        ok, how = a.wake(to, t); say(f"{'woke' if ok else 'could not wake'} {i}: {how}"); woken[i] = time.time()
+        if not ok: continue
+        mail.read(p, i, m)
+        if d: os.replace(p.q('later', i + '.json'), p.q('later_last.json'))
+        if r and not r.get('told'): r['told'] = time.time(); util.save(handover.file(p, i), r)
+    util.save(f, woken)

@@ -1,7 +1,11 @@
 #!/bin/sh
-# hook.sh <event> <project folder> <folder of the requests>: called by Claude Code. Most calls end here, without starting Python: PostToolUse only matters while a request to hand over is waiting.
-P="$2"; [ -f "$P/agraph.toml" ] || exit 0
-if [ "$1" = PostToolUse ]; then
-  set -- "$1" "$P" "$P/$3"/*.json; [ -e "$3" ] || exit 0
-fi
-exec python3 "$(dirname "$0")/../../agraph" --project "$P" _hook "$1"
+# hook.sh <program> <kind of event> <project folder> <queue folder, relative to it>: called by the program at an event, with the event as JSON on the standard input.
+# It ends here, without starting Python, when there is nothing to do: "tool" matters only while a request or a message is waiting, "command" only if a word of the guard occurs in it.
+[ -f "$3/agraph.toml" ] || exit 0
+Q="$3/$4"; A="$(dirname "$0")/../../agraph"
+case "$2" in
+  tool) for f in "$Q"/handover/*.json "$Q"/mail/*/*.json; do [ -e "$f" ] && exec python3 "$A" --project "$3" _hook "$1" "$2"; done; exit 0;;
+  command) [ -s "$Q/guard.words" ] || exit 0; in=$(cat); printf '%s' "$in" | grep -qiEf "$Q/guard.words" || exit 0
+    printf '%s' "$in" | python3 "$A" --project "$3" _hook "$1" "$2"; exit 0;;
+esac
+exec python3 "$A" --project "$3" _hook "$1" "$2"

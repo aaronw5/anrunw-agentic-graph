@@ -4,14 +4,14 @@ try: import tomllib
 except ImportError: sys.exit('agraph needs Python 3.11 or newer')
 from . import util
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(os.path.dirname(HERE)); NAME = 'agraph.toml'
-AGENT = r'a(?:[A-Za-z0-9_-]*-)?[0-9a-f]{16}'          # id of an agent
+from .adapters import ID
 JOB = r'[a-z0-9][a-z0-9-]*'          # name of a job
 
 
 def merge(a, b, where='', unknown=None):
     out = dict(a)
     for k, v in b.items():
-        if unknown is not None and k not in a and not (where == '' and k == 'paper'): unknown.append(where + k)
+        if unknown is not None and k not in a and not (where == '' and k == 'paper' or where == 'programs.' and isinstance(v, dict)): unknown.append(where + k)
         out[k] = merge(a[k], v, f'{where}{k}.', unknown) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
     return out
 
@@ -44,26 +44,34 @@ class Project:
     def q(self, *more): return self.folder('queue', *more)
     def paused(self): return util.read(self.q('PAUSED')).strip()
 
-    def session_folder(self): return os.path.realpath(self.at(os.path.expanduser(self['claude.session_folder'])))
+    def session_folder(self): return os.path.realpath(self.at(os.path.expanduser(self['programs.folder'])))          # where the programs of the agents are started
 
-    def transcripts(self):
-        """Folder in which Claude Code keeps the conversations started in the session folder."""
-        return os.path.join(self.at(os.path.expanduser(self['claude.home'])), 'projects', re.sub(r'[^A-Za-z0-9]', '-', self.session_folder()))
-
-    def main_ids(self): return [l.strip() for l in util.read(self.file('main_id')).splitlines() if l.strip()]
+    def main_ids(self, program=None):
+        """Sessions that are or were the main session, newest last. A line is "<program> <id>"; an id alone belongs to the first program."""
+        L = [l.split() for l in util.read(self.file('main_id')).splitlines() if l.strip()]; L = [(a[0], a[1]) if len(a) > 1 else (self['programs.use'][0], a[0]) for a in L]
+        return [i for q, i in L if program in (None, q)]
 
     def table(self):
-        """Rows of the table of agents: name, id, words for the owner, details, restart file, what follows, paper."""
+        """Rows of the table of agents (restart/AGENT_TABLE.md): name, id, words for the owner, details, restart file, what follows, paper."""
         out = []
         for l in util.read(self.file('agents')).splitlines():
-            m = re.match(rf'^\| *([^|]+?) *\| *({AGENT}) *\|(.*)\|\s*$', l)
+            m = re.match(rf'^\| *([^|]+?) *\| *({ID}) *\|(.*)\|\s*$', l)
             if not m: continue
             c = [x.strip() for x in m[3].split('|')] + [''] * 4; g = re.search(r' \(([^()]+)\)$', m[1]); keys = {x['key'].lower(): x['key'] for x in self.papers}
             f = re.search(r'\S+\.md', c[2]) or re.search(re.escape(self['folders.restart']) + r'/\S+?\.md', l)
             out.append(dict(name=m[1], short=re.sub(r' \([^()]+\)$', '', m[1]) if g and (g[1].lower() in keys or g[1] == 'all') else m[1], id=m[2], plain=c[0], does=c[1], file=f[0] if f else '', then=c[3], paper=keys.get(g[1].lower(), '') if g else ''))
         return out
 
-    def ops(self): return next((r for r in self.table() if r['short'].lower().startswith('operations')), None)
+    def ops(self): return next((r for r in self.table() if self.kind(r) == 'operations'), None)
+
+    def kind(self, r):
+        """'operations', 'director', 'lead', 'page' or '' for a row of the table, from its name"""
+        n = r['short'].lower(); return next((k for k in ('operations', 'director', 'lead', 'page') if re.match(rf'{k}s?\b', n)), '')
+    def top(self, r): return self.kind(r) in ('operations', 'director', 'lead')          # started by the main session itself
+
+    def named(self, name):
+        """A row by its name (with or without the key of the paper), id or restart file"""
+        T = self.table(); n = name.lower(); return next((r for r in T if n in (r['name'].lower(), r['id'].lower(), r['file'].lower())), None) or next((r for r in T if n in (r['short'].lower(), re.sub(r' \([^()]*\)$', '', r['name'].lower()))), None)
 
 
 def project(start=None):

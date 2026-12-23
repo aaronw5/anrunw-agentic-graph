@@ -1,4 +1,4 @@
-"""Prepared jobs, submitted in order when there is a free slot; works without any agent, also through a usage limit.
+"""Prepared jobs, submitted when there is a free slot, by priority and then by the time they have been ready; works without any agent, also through a usage limit.
 Files: queue/<priority>_<agent>.txt, priority 1 to 9, 1 first. One job per line:
   job <name> [cpu=1] [mem=2] [gpu=0] [hours=24] : <command>          run by jobs.py on this machine or on the cluster, as agraph.toml says
   or a line for a launcher of the project (jobs.launcher in agraph.toml), run as typed
@@ -39,13 +39,18 @@ def turn(p):
     for n, rc in jobs.ended(p, sorted(({n for n in names if s.get(n) == 'submitted'} | {d for x in it for d in x['after'] if s.get(d) not in ('ok', 'failed', 'settled')}) - {n for n in names if n not in s})).items():
         s[n] = 'ok' if rc == 0 else 'failed'; log(p, f'{n} ended with exit {rc}' if rc != -1 else f'{n} was KILLED (no last line in its log): start it again under a new name')
     util.save(p.q('state.json'), s)
-    ready = [x for x in it if x['name'] not in s and all(s.get(d) == 'ok' for d in x['after'])]; util.write(p.q('ready.txt'), ''.join(x['name'] + '\n' for x in ready))
+    ready = {}
+    for x in it:
+        if x['name'] not in s and all(s.get(d) == 'ok' for d in x['after']): ready.setdefault(x['name'], x)          # a name in two files counts where it comes first
+    f = p.q('ready_since.json'); old = util.load(f, {}); since = {n: old.get(n, time.time()) for n in ready}
+    if since != old: util.save(f, since)
+    ready = sorted(ready.values(), key=lambda x: (x['file'][0], since[x['name']])); util.write(p.q('ready.txt'), ''.join(x['name'] + '\n' for x in ready))
     if p['jobs.kind'] == 'none' and not p['jobs.launcher']: return
     for x in ready:
         rc, text = jobs.submit(p, x)
         if rc == 'later': break
         s[x['name']] = 'submitted' if rc == 'ok' else 'refused'; util.save(p.q('state.json'), s); log(p, ('submitted ' if rc == 'ok' else 'REFUSED ') + x['name'] + ('' if rc == 'ok' else ': ' + re.sub(r'\s+', ' ', text)[-130:]))
-        if rc == 'ok' and p['jobs.kind'] == 'kubernetes': time.sleep(p.c.get('settle_seconds', 10))          # the cluster needs a moment to count the new job
+        if rc == 'ok' and p['jobs.kind'] == 'kubernetes': time.sleep(p['jobs.settle_seconds'])          # the cluster needs a moment to count the new job
 
 
 def alerts(p):

@@ -28,7 +28,7 @@ def main(a):
     p = Project(root)
     for k in p['folders']:
         if not os.path.isdir(p.folder(k)): os.makedirs(p.folder(k)); made.append(p['folders.' + k] + '/')
-    for k, t in (('state', 'STATE.md'), ('ledger', 'LEDGER.md'), ('rules', 'RULES.md'), ('agents', 'AGENTS.md'), ('main', 'main_session.md'), ('pages', 'PAGES.md')):
+    for k, t in (('state', 'STATE.md'), ('ledger', 'LEDGER.md'), ('rules', 'RULES.md'), ('agents', 'AGENT_TABLE.md'), ('main', 'main_session.md'), ('pages', 'PAGES.md')):
         if not os.path.exists(p.file(k)): util.write(p.file(k), filled(p, util.read(os.path.join(T, t))).replace('{{now}}', util.utc())); made.append(p['files.' + k])
     f = p.folder('restart', 'README.md')
     if not os.path.exists(f): util.write(f, filled(p, util.read(os.path.join(T, 'RESTART_README.md')))); made.append(p.rel(f))

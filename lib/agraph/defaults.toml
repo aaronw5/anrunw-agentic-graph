@@ -18,31 +18,47 @@ pages = "pages"                     # web pages drawn by scripts
 state = "STATE.md"                  # one entry per result, failures included
 ledger = "experiments/LEDGER.md"    # one line per job
 rules = "restart/RULES.md"          # rules for every agent
-agents = "restart/AGENTS.md"        # table of the agents at work
+agents = "restart/AGENT_TABLE.md"    # table of the agents at work
 main = "restart/main_session.md"    # restart file of the main session
-main_id = "restart/MAIN_SESSION"    # session id of the main session, newest last
+main_id = "restart/MAIN_SESSION"    # program and id of the main session, newest last
 pipeline = "restart/pipeline.json"  # next steps and the files that start them
 entered = "experiments/results_entered.json"
 pages = "pages/PAGES.md"            # address of each web page
 results = ["SUMMARY.md", "*_judged*.md"]   # names of files that hold a scored result
 closed = []                         # path patterns that no page may show
 
-[claude]
+[programs]
+use = ["files"]                     # adapters (lib/agraph/adapters): "claude_code", "codex", "files", or the path of your own; the first one is the program of the main session
+folder = "."                        # folder in which the agents' program is started for this project
+wake_by_loop = true                 # agents of programs that a script can wake are woken by the loop, for instance after a usage limit
+
+[programs.claude_code]
 home = "~/.claude"
-session_folder = "."                # folder in which Claude Code is started for this project
+size = 370000                       # tokens at which it summarizes a conversation by itself ("agraph check" shows what was seen)
+
+[programs.codex]
+home = "~/.codex"
+command = "codex"
+options = ["--sandbox", "workspace-write"]     # added to every "codex exec"; without the sandbox option it may only read
+
+[programs.files]
+start = ""                          # command that starts an agent of any other program; {root} {id} {prompt} are filled in ({prompt} = a file)
+wake = ""                           # command that gives an existing agent a message
 
 [context]
-size = 370000                       # tokens at which Claude Code summarizes a conversation by itself ("agraph check" shows what was seen)
-share = 60                          # per cent of it at which an agent is asked to hand over
+share = 60                          # per cent of its context at which an agent is asked to hand over
 
 [checks]
 turn_seconds = 90                   # one turn of the loop
+wait_seconds = 5                    # how often a wait looks
 every_minutes = 15                  # agents, notes, jobs, next steps
 silent_minutes = 30                 # an agent in the middle of a turn that writes nothing for this long is stuck
 notes_hours = 2.5                   # a restart file may lag behind its agent's work by this much
 repeat_minutes = 60                 # an open alert is said again
 escalate_minutes = 120              # then the main session is told as well
 late_minutes = 30                   # after a request to hand over
+lost_minutes = 15                   # an agent has handed back and nobody has followed it
+report_minutes = 120                # an agent that only reports itself has said nothing for this long
 round_minutes = 120                 # regular round of the operations agent
 page_minutes = 15                   # the web copy may be behind by this much
 page_hours = 1                      # web copy renewed at least this often
@@ -50,6 +66,7 @@ page_hours = 1                      # web copy renewed at least this often
 [jobs]
 kind = "none"                       # "none", "local" or "kubernetes"
 at_once = 2                         # jobs of this project at the same time
+settle_seconds = 10                 # pause after a job has been given to a cluster, until the cluster counts it
 idle_minutes = 10                   # time a job has for its start before it can be called idle
 # launchers of your own, tried before the built-in "job" line. The pattern names the job (?P<name>...); the line itself is run as typed:
 # [[jobs.launcher]]
@@ -68,6 +85,15 @@ shells_at_once = 2                  # interactive pods
 helper = ""                         # optional, e.g. "deploy/helper": a pod that mounts the volume, to read logs and take backups
 log_folder = ""                     # with a helper: folder on the volume with one <job>.log per job
 
+[guard]                             # commands no agent may run; refused where the program can refuse, elsewhere a rule (docs/AUTOMATION.md)
+push = true                         # git push
+cluster_delete = true               # kubectl delete, drain, cordon, taint, and rm inside a pod
+allow = []                          # regular expressions: a command that matches one of them is let through
+# [[guard.refuse]]                  # your own: a regular expression for the beginning of a command, and the reason that is shown
+# command = 'rm\s+-r'
+# why = "deleting folders"
+refuse = []
+
 [git]
 on = true                           # local commits; never a remote, never a push
 every_minutes = 60
@@ -79,6 +105,11 @@ trailer = ""                        # last lines of every commit message
 kind = "none"                       # "none", "folder" or "kubernetes" (through the helper pod)
 place = ""                          # a folder, e.g. on another disk or on the volume
 every_hours = 24
+
+[style]                             # what the user reads is checked against docs/WRITING_STYLE.md; hints, never a refusal
+files = ["**/*.study.md", "pages/**/*.html", "paper*/**/*.tex", "p[0-9]*/**/*.tex"]
+rules = "restart/WRITING_STYLE.md"
+words = []                          # more words to look at
 
 [private]
 words = []                          # taken out of every web page, besides the user name and the home folder

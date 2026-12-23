@@ -1,7 +1,7 @@
-"""The loop: one process on this machine, without any model. Every turn: submit jobs, draw the pages. Every checks.every_minutes: the four checks and the alerts. Every hour: a commit.
+"""The loop: one process on this machine, without any model. Every turn: submit jobs, draw the pages. Every checks.every_minutes: the checks and the alerts. Every hour: a commit.
 It loads itself again when its own files or agraph.toml have changed and the new version passes a dry turn; otherwise it goes on with the old one and says so."""
 import fcntl, glob, os, sys, time, traceback
-from . import agents, alerts, gitsave, handover, jobqueue, jobs, notes, steps, util, web
+from . import adapters, agents, alerts, gitsave, guard, handover, jobqueue, jobs, notes, steps, style, util, wait, web
 from .config import NAME, REPO, Project
 DRAW = ('graph', 'studies')
 
@@ -14,7 +14,7 @@ def draw(p, say):
 
 
 def collect(p, now=None):
-    """All four checks -> what is wrong now, {key: (text, for whom)}. A check that fails is itself an alert."""
+    """All checks -> what is wrong now, {key: (text, for whom)}. A check that fails is itself an alert."""
     now = now or time.time(); bad = {}; ops = p.ops(); mine = (ops or {}).get('id')
     def to(i): return 'main' if i in (mine, 'main') or not mine else 'ops'
     def check(name, f):
@@ -22,13 +22,16 @@ def collect(p, now=None):
         except Exception as e: bad['CHECK ' + name] = (f'CHECK {name} does not run: {e!r} (log: queue/errors.txt)', 'both'); util.append(p.q('errors.txt'), f'{util.utc()} {name}\n{traceback.format_exc()}\n'); return None
     D = check('agents', lambda: agents.look(p, now))
     if D:
-        L = D['limit']; words = {'STALLED': 'has ended its turn and nothing will wake it, or has been silent for too long', 'DEADWAIT': 'waits only for jobs that have ended', 'STOPPED': 'was interrupted; only the main session can wake it'}
+        L = D['limit']; words = {'STALLED': 'has ended its turn and nothing will wake it, or has been silent for too long', 'DEADWAIT': 'waits only for jobs that have ended', 'STOPPED': 'was interrupted', 'UNKNOWN': 'shows no sign: its program tells nothing and it has not reported itself; has it been started?'}
         if L and now > (L['resets'] or L['since'] + 5 * 3600): bad['LIMIT'] = (f"LIMIT the usage limit is over and {L['n']} agents are still stopped by it: whom to wake, and with what words, says: agraph wake", 'main')
         for x in D['agents']:
-            if x.get('name') and x['state'] in words: bad[f"{x['state']} {x['id']}"] = (f"{x['state']} {x['name']} {x['id']} {words[x['state']]}: agraph wake", 'main' if x['state'] == 'STOPPED' else to(x['id']))
+            if x.get('name') and x['state'] in words: bad[f"{x['state']} {x['id']}"] = (f"{x['state']} {x['name']} {x['id']} {words[x['state']]}: agraph wake", 'main' if x['state'] == 'STOPPED' and not adapters.of(p, x['id']).can_wake else to(x['id']))
         for l in util.read(p.q('agents.txt')).splitlines():
             if l.startswith('ORPHAN'): bad['ORPHAN ' + l.split()[-1] + l.split('task ')[1].split(',')[0]] = (l, 'ops')
         if not L: bad.update(handover.alerts(p, D, now))          # nobody can hand over while all are stopped
+        for x in D['agents']:          # a problem of an agent that cannot be watched is only as sure as its last report
+            k = f"STALLED {x['id']}"
+            if k in bad and x['program'] == 'reports itself': bad[k] = (f"STALLED {x['name']} {x['id']} has reported nothing for {util.hm((x['silent'] or 0) * 60)} (it is not watched, only its own reports are known), and no wait of its own runs: agraph wake", bad[k][1])
     for name, f in (('notes', lambda: notes.look(p, now)), ('steps', lambda: steps.look(p, now))):
         for l in check(name, f) or []:
             w = l.split()
@@ -38,7 +41,11 @@ def collect(p, now=None):
             for m in r['mark'].split():
                 if m in ('IDLE', 'QUIET'): bad[f"{m} {r['name']}"] = (f"{m} job {r['name']}, age {util.hm((r['age'] or 0) * 60)}, last line {util.hm((r['quiet'] or 0) * 60)} ago: its agent reads the log and decides", 'ops')
     bad.update(jobqueue.alerts(p))
-    if any(r['short'].lower() in ('page', 'pages') for r in p.table()):
+    S = check('style', lambda: (lambda r: (r, [f'{util.utc(now)} {sum(map(len, r.values()))} places'] + [f'{f}: {o}' for f, L in r.items() for o in L]))(style.look(p))) or {}
+    for f, o in S.items(): bad['STYLE ' + f] = (f"STYLE {f}: {len(o)} places to look at, for instance {o[0]}: whoever wrote it reads it again as the user would (agraph style {f})", 'ops')
+    try: bad.update(guard.found(p))
+    except Exception as e: bad['CHECK guard'] = (f'CHECK guard does not run: {e!r}', 'both')
+    if any(p.kind(r) == 'page' for r in p.table()):
         for n, since, *_ in web.behind(p):
             if now - since > p['checks.page_minutes'] * 60: bad['PAGE ' + n] = (f"PAGE the web copy of {n} is {util.hm(now - since)} behind: is the page agent alive?", 'ops')
     for n in web.PAGES:
@@ -61,7 +68,7 @@ def running(p):
 
 def turn(p, last, say):
     """One turn; returns the time of the last check."""
-    util.write(p.q('alive'), str(os.getpid()) + '\n')
+    util.write(p.q('alive'), str(os.getpid()) + '\n'); guard.words(p)
     try:
         if p['git.on']: gitsave.hourly(p)
     except Exception as e: say('error git ' + repr(e)[:150])
@@ -70,8 +77,19 @@ def turn(p, last, say):
         except Exception as e: say('error agents ' + repr(e)[:150])
         draw(p, say); return 0
     if time.time() - last >= p['checks.every_minutes'] * 60 - 5: alerts.update(p, collect(p)); last = time.time()
-    else: agents.look(p)
+    else: D, _ = agents.look(p); alerts.quickly(p, {} if D['limit'] else handover.alerts(p, D, time.time()))          # a handback is said within one turn
+    if p['programs.wake_by_loop']: wake(p, say); wait.serve(p, util.load(p.q('agents.json'), {}), say)
     jobqueue.turn(p); draw(p, say); return last
+
+
+def wake(p, say):
+    """After a usage limit: the agents whose program a script can wake. The others are listed for the main session (alert LIMIT)."""
+    D = util.load(p.q('agents.json'), {}); L = D.get('limit')
+    if not L or time.time() < (L['resets'] or L['since'] + 5 * 3600) + 60: return
+    f = p.q('woken.json'); W = util.load(f, {})
+    for x, done, how in agents.wake(p, dict(D, agents=[a for a in D['agents'] if time.time() - W.get(a['id'], 0) > 900]), only=('LIMIT',)):
+        if done: W[x['id']] = time.time(); say(f"woke {x['name']} {x['id']}: {how}")
+    util.save(f, W)
 
 
 def main(p, once=False):

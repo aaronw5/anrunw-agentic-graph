@@ -14,6 +14,12 @@ def seconds(text):
     return calendar.timegm(time.strptime(text[:19], '%Y-%m-%dT%H:%M:%S'))
 
 
+def elapsed(s):
+    """[[dd-]hh:]mm:ss of ps -> seconds"""
+    d, s = s.split('-') if '-' in s else (0, s); n = [int(x) for x in s.split(':')]; n = [0] * (3 - len(n)) + n
+    return int(d) * 86400 + n[0] * 3600 + n[1] * 60 + n[2]
+
+
 def hm(sec): return '-' if sec is None else f'{int(sec // 3600)}h{int(sec % 3600 // 60):02d}'
 
 

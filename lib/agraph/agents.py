@@ -1,36 +1,22 @@
 """Is every agent of the table at work or waiting for something real? Only reads; stops nothing. Output: queue/agents.txt and agents.json.
-WORKS    in the middle of a turn, and its conversation has grown within checks.silent_minutes
+WORKS    in the middle of a turn, with a sign of life within checks.silent_minutes
 WAITS    has ended its turn, and a live wait loop or a helper at work will wake it
 STALLED  has ended its turn and nothing will wake it, or silent for too long in the middle of a turn
 DEADWAIT its only wait loops name jobs that have all ended: they may never fire
 LIMIT    stopped by a usage limit (all agents at once: a normal case, see "agraph wake")
-STOPPED  interrupted by the user; only the main session can wake it
+STOPPED  interrupted by the user
 ENDED    has handed back: start the successor or take the row out
 ORPHAN   wait loop of an agent that is no longer in the table
-FULL     (added) context above context.share per cent: it is asked to hand over (handover.py)"""
-import glob, os, re, sys, time
-from . import util
-from .config import AGENT
-from .transcripts import Session
-ORDER = ['LIMIT', 'STOPPED', 'STALLED', 'DEADWAIT', 'ENDED', 'ORPHAN', 'WAITS', 'WORKS']; BAD = ('STALLED', 'DEADWAIT', 'ENDED', 'STOPPED', 'LIMIT')
+UNKNOWN  in the table, but its program shows nothing and it has not reported itself
+FULL     (added) context above context.share per cent: it is asked to hand over (handover.py)
+What a program does not say about its agents is None in agents.json and "unknown" in the text."""
+import glob, re, time
+from . import adapters, util
+from .crew import Crew
+ORDER = ['LIMIT', 'STOPPED', 'STALLED', 'DEADWAIT', 'ENDED', 'ORPHAN', 'UNKNOWN', 'WAITS', 'WORKS']; BAD = ('STALLED', 'DEADWAIT', 'ENDED', 'STOPPED', 'LIMIT', 'UNKNOWN')
 
 
-def elapsed(s):          # ps: [[dd-]hh:]mm:ss
-    d, s = s.split('-') if '-' in s else (0, s); n = [int(x) for x in s.split(':')]; n = [0] * (3 - len(n)) + n
-    return int(d) * 86400 + n[0] * 3600 + n[1] * 60 + n[2]
-
-
-def shells(jobs):
-    """Background commands of Claude Code that are alive: task id, age, jobs they name. Found from the list of processes, not from what an agent says."""
-    out = []
-    for l in util.sh(['ps', '-axww', '-o', 'pid,etime,command'])[1].splitlines():
-        a = l.split(None, 2)
-        if len(a) < 3 or not re.search(r'shell-snapshots/snapshot-\w+', a[2]): continue
-        t = re.search(r'/tasks/(\w+)\.output', os.readlink(f'/proc/{a[0]}/fd/1') if os.path.exists(f'/proc/{a[0]}/fd/1') else util.sh(['lsof', '-a', '-p', a[0], '-d', '1', '-Fn'])[1])
-        if not t: continue
-        text = a[2] + ''.join(util.read(f) for f in re.findall(r'(/\S+\.sh)\b', a[2]) if 'snapshot' not in f)
-        out.append(dict(id=t[1], age=elapsed(a[1]), jobs=[n for n in jobs if re.search(rf'(?<![\w-]){re.escape(n)}(?![\w-])', text)], agent=None))
-    return out
+def percent(x): return 'unknown' if x is None else f'{x} %'
 
 
 def waits(p):
@@ -39,59 +25,81 @@ def waits(p):
     for f in glob.glob(glob.escape(p.q('waits')) + '/*.json'):
         w = util.load(f, None); old = util.age(f)
         if w and old is not None and old < 90 and util.alive(w['pid']): out.append(w)
-    return out
+    from .wait import later
+    return out + ([dict(w, pid='loop') for w in later(p).values() if w] if (util.age(p.q('alive')) or 1e9) < 1200 else [])          # waits the loop has taken over
 
 
 def look(p, now=None):
     from . import handover
-    now = now or time.time(); S = Session(p); jobs = util.load(p.q('state.json'), {}); table = p.table(); size = p['context.size']; share = p['context.share']; silent = p['checks.silent_minutes'] * 60
     from .jobqueue import items
+    now = now or time.time(); S = Crew(p); F = S.facts; jobs = util.load(p.q('state.json'), {}); table = p.table(); share = p['context.share']
     for x in items(p)[0]: jobs.setdefault(x['name'], 'waiting')
-    loops = shells(jobs); known = {w['id'] for w in loops}; owner = {}; mine = waits(p)
-    for i, a in S.facts.items():
-        for t in known.intersection(a['tasks']): owner[t] = i
-    byname = {r['file']: r['id'] for r in table if r['file']}
-    def state(i, restart=''):
-        a = S.facts[i]; quiet = S.silent(i); ctx = round(100 * a['context'] / size)
-        own = [dict(id=x['id'], age=x['age'], jobs=x['jobs']) for x in loops if owner.get(x['id']) == i]
-        own += [dict(id=str(w['pid']), age=now - w['since'], jobs=w.get('jobs', [])) for w in mine if w.get('agent') and byname.get(w['agent']) == i and not own]
-        kids = [k for k in S.files if k != i and S.parent(k) == i and (S.silent(k) or 0) < silent and S.facts[k]['last'] == 'open']
+    loops, blind = S.background(jobs); mine = waits(p); file = {r['id']: r['file'] for r in table}; ids = set(file)
+    def silent_for(i): return p['checks.report_minutes' if S.by[i].name == 'files' else 'checks.silent_minutes'] * 60
+    def quiet(i): t = F[i]['seen']; return max(0, now - t) if t else None
+    def busy(i): return F[i]['last'] == 'open' and (quiet(i) or 0) < silent_for(i)
+
+    def state(i):
+        f = F[i]; q = quiet(i) or 0
+        own = [dict(id=x['id'], age=x['age'], jobs=x['jobs']) for x in loops if x['agent'] == i]
+        own += [dict(id=str(w['pid']), age=now - w['since'], jobs=w.get('jobs', [])) for w in mine if not own and (w['what'] == 'main' if i == 'main' else w.get('agent') and w['agent'] == file.get(i))]
+        kids = [k for k in S.agents() if k != i and S.parent(k) == i and busy(k)]
         live = [w for w in own if not w['jobs'] or any(jobs.get(j) in ('waiting', 'submitted') for j in w['jobs'])]
-        if a['last'] == 'limit': s = 'LIMIT'
-        elif a['handed']: s = 'ENDED'
-        elif a['last'] == 'interrupted': s = 'STOPPED' if quiet > 60 else 'WORKS'
-        elif a['last'] == 'end': s = 'WAITS' if live or kids else 'DEADWAIT' if own else 'STALLED' if quiet > 300 else 'WORKS'
-        else: s = 'WORKS' if quiet < silent else 'STALLED'
-        return dict(id=i, state=s, context=ctx, silent=round(quiet / 60), summaries=a['summaries'], loops=[dict(id=w['id'], age=round(w['age'] / 60), jobs=w['jobs']) for w in own], helpers=kids)
+        if f['last'] == 'limit': s = 'LIMIT'
+        elif f['handed']: s = 'ENDED'
+        elif f['last'] == 'interrupted': s = 'STOPPED' if q > 60 else 'WORKS'
+        elif f['last'] == 'end': s = 'WAITS' if live or kids else 'DEADWAIT' if own else 'STALLED' if q > 300 else 'WORKS'
+        elif f['last'] == '': s = 'WAITS' if live or kids else 'UNKNOWN'
+        else: s = 'WAITS' if live and S.by[i].name == 'files' else 'WORKS' if q < silent_for(i) else 'STALLED'
+        return dict(id=i, state=s, context=f['full'], silent=None if quiet(i) is None else round(q / 60), summaries=f['summaries'], level=f['level'], program=S.by[i].title if S.by[i].name != 'files' else 'reports itself', loops=[dict(id=w['id'], age=round(w['age'] / 60), jobs=w['jobs']) for w in own], helpers=kids)
+
     rows, out = [], []
     for r in table:
-        if r['id'] not in S.files: out.append(('STALLED', r['name'], r['id'], f"no conversation found: start it from {r['file']}")); rows.append(dict(id=r['id'], name=r['name'], file=r['file'], state='STALLED', context=0, silent=None, summaries=0, loops=[], helpers=[])); continue
-        x = dict(state(r['id']), name=r['name'], file=r['file']); rows.append(x)
+        if r['id'] not in F: x = dict(id=r['id'], state='UNKNOWN', context=None, silent=None, summaries=None, level=None, program='', loops=[], helpers=[])
+        else: x = state(r['id'])
+        rows.append(dict(x, name=r['name'], file=r['file'], top=p.top(r)))
+        if r['id'] not in F: out.append(('UNKNOWN', r['name'], r['id'], f"nothing is known of it: is the id right? If it has not been started: agraph prompt \"{r['name']}\"")); continue
         w = ', '.join(f"{l['id']} for {util.hm(l['age'] * 60)}" + (' on ' + ' '.join(l['jobs'][:4]) if l['jobs'] else '') for l in x['loops']) or 'none'
-        out.append((x['state'], r['name'], r['id'], f"{'FULL ' if x['context'] > share else ''}context {x['context']} %, silent {util.hm(x['silent'] * 60)}, summarized {x['summaries']} times, wait loops: {w}" + (f", helpers {len(x['helpers'])}" if x['helpers'] else '')))
-    ids = {r['id'] for r in table}; orphans = [(o, w) for w in loops for o in [owner.get(w['id'])] if o and o != 'main' and o not in ids and w['age'] > 3600 and S.parent(o) not in ids]
-    for o, w in orphans: out.append(('ORPHAN', 'not in the table', o, f"task {w['id']}, running {util.hm(w['age'])}: stop it if this agent has finished"))
-    for i in S.files:          # helpers, reviewers and whatever else nobody wrote into the table
-        if i in ids or not ((S.silent(i) or 0) < silent or any(o == i for o in owner.values())): continue
+        out.append((x['state'], r['name'], r['id'], f"{'FULL ' if (x['context'] or 0) > share else ''}context {percent(x['context'])}, silent {util.hm(None if x['silent'] is None else x['silent'] * 60)}" + ('' if x['summaries'] is None else f", summarized {x['summaries']} times") + f", wait loops: {w}" + (f", helpers {len(x['helpers'])}" if x['helpers'] else '') + (f", level {x['level']}" if low(rows[-1]) else '')))
+    orphans = [w for w in loops if w['agent'] and w['agent'] != 'main' and w['agent'] not in ids and w['age'] > 3600 and S.parent(w['agent']) not in ids]
+    for w in orphans: out.append(('ORPHAN', 'not in the table', w['agent'], f"task {w['id']}, running {util.hm(w['age'])}: stop it if this agent has finished"))
+    for i in S.agents():          # helpers, reviewers and whatever else nobody wrote into the table
+        if i in ids or F[i]['handed'] or not (busy(i) or any(w['agent'] == i for w in loops)): continue
         x = state(i)
-        if x['state'] == 'WORKS' or x['loops']: rows.append(dict(x, name='', file=''))
-    m = state('main') if 'main' in S.facts else dict(id='main', state='', context=0, silent=None, summaries=0)
-    talk = sorted({(i, to) for i in ['main'] + [x['id'] for x in rows] if i in S.facts for to in S.facts[i]['to'] if to != i and (to == 'main' or re.fullmatch(AGENT, to))})
-    stopped = [x for x in rows if x['state'] == 'LIMIT']; resets = max([S.facts[x['id']]['resets'] or 0 for x in stopped] or [0]) or None
-    D = dict(time=now, main={k: m[k] for k in ('state', 'context', 'silent', 'summaries')}, talk=talk, agents=rows, jobs=jobs, orphans=len(orphans), limit=dict(n=len(stopped), since=min(S.facts[x['id']]['limit'] for x in stopped), resets=resets) if stopped else None)
+        if x['state'] == 'WORKS' or x['loops']: rows.append(dict(x, name='', file='', top=False, what=S.told(i), above=S.above(i)))
+    m = state('main') if 'main' in F else dict(state='', context=None, silent=None, summaries=None)
+    talk = sorted({(i, to) for i in ['main'] + [x['id'] for x in rows] if i in F for to in F[i]['to'] if to != i and (to == 'main' or to in F)})
+    stopped = [x for x in rows if x['state'] == 'LIMIT']; resets = max([F[x['id']]['resets'] or 0 for x in stopped] or [0]) or None
+    limit = dict(n=len(stopped), since=min(F[x['id']]['limit'] or now for x in stopped), resets=resets) if stopped else None
+    D = dict(time=now, main={k: m[k] for k in ('state', 'context', 'silent', 'summaries')}, talk=talk, agents=rows, jobs=jobs, orphans=len(orphans), limit=limit, blind=sorted(blind))
+    until = (limit['resets'] or limit['since'] + 5 * 3600) + 60 if limit else 0          # wait loops keep a wake-up back until then: during the limit it would be lost
+    if until > now: util.write(p.q('LIMIT'), str(int(until)))
+    elif util.read(p.q('LIMIT')): util.write(p.q('LIMIT'), '')
     util.save(p.q('agents.json'), D); handover.notice(p, D, now)
-    L = [f"{util.utc(now)} {len(table)} agents, {sum(' %' in o[3] and 'FULL ' in o[3] for o in out)} above {share} %, {sum(o[0] in BAD for o in out)} to wake, {len(orphans)} left-over loops"]
+    L = [f"{util.utc(now)} {len(table)} agents, {sum((x['context'] or 0) > share for x in rows if x['name'])} above {share} %, {sum(o[0] in BAD for o in out)} to look at, {len(orphans)} left-over loops"]
     L += [f'{o[0]:8s} {o[1]:22s} {o[2]} {o[3]}' for o in sorted(out, key=lambda o: ORDER.index(o[0]))]
-    L += [f"MAIN     main session: {'FULL ' if m['context'] > share else ''}context {m['context']} %" + (' LIMIT' if m['state'] == 'LIMIT' else '')]
+    L += [f"MAIN     main session: {'FULL ' if (m['context'] or 0) > share else ''}context {percent(m['context'])}" + (' LIMIT' if m['state'] == 'LIMIT' else '')]
     return D, L
 
 
+def low(x): return x.get('level') is not None and x['level'] > (1 if x.get('top') else 2)          # it stands too low: see restart/README.md, "Who starts whom"
+
+
 def waking(p, D=None):
-    """Whom to wake, in this order: operations, directors, the others, helpers last; what to write to each."""
+    """Whom to wake, in this order: operations, directors, the others; what to write to each."""
     D = D or look(p)[0]; table = {r['id']: (k, r) for k, r in enumerate(p.table())}; out = []
     for x in D['agents']:
         if x['state'] not in ('LIMIT', 'STOPPED', 'STALLED', 'DEADWAIT') or x['id'] not in table: continue
-        k, r = table[x['id']]; first = 0 if r['short'].lower().startswith('operations') else 1 if 'director' in r['name'].lower() else 2
+        k, r = table[x['id']]; first = {'operations': 0, 'director': 1}.get(p.kind(r), 2)
         ask = {'LIMIT': 'The usage limit is over.', 'STOPPED': 'You were interrupted.'}.get(x['state'], 'You ended your turn and nothing would have woken you.')
-        out.append((first, k, dict(id=r['id'], name=r['name'], state=x['state'], text=f"{ask} Read {r['file']}, check which of your wait loops still run, and go on.")))
+        out.append((first, k, dict(id=r['id'], name=r['name'], state=x['state'], text=f"{ask} Read {r['file']}, check which of your waits still run, and go on.")))
     return [o[2] for o in sorted(out, key=lambda o: o[:2])]
+
+
+def wake(p, D=None, only=None):
+    """Wakes those whose program lets a script do it. -> [(row of waking(), done, how)]"""
+    out = []
+    for x in waking(p, D):
+        if only and x['state'] not in only: continue
+        a = adapters.of(p, x['id']); done, how = a.wake(x['id'], x['text']) if a.can_wake else (False, a.word('message')); out.append((x, done, how))
+    return out
