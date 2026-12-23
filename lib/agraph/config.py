@@ -48,7 +48,7 @@ class Project:
 
     def transcripts(self):
         """Folder in which Claude Code keeps the conversations started in the session folder."""
-        return os.path.join(os.path.expanduser(self['claude.home']), 'projects', re.sub(r'[^A-Za-z0-9]', '-', self.session_folder()))
+        return os.path.join(self.at(os.path.expanduser(self['claude.home'])), 'projects', re.sub(r'[^A-Za-z0-9]', '-', self.session_folder()))
 
     def main_ids(self): return [l.strip() for l in util.read(self.file('main_id')).splitlines() if l.strip()]
 
