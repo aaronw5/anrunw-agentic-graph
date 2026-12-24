@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent graph</title>
 <meta name="claude:search" content="A live, clickable graph of the agents working on a research project: user, main session, the director of each paper, its agents and their helpers, and the jobs they wait for. Click a box to read what an agent does, its state, its next steps, its messages and its predecessors. Also called an agent dashboard or orchestration map.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#17303c);--ink:light-dark(#13242e,#e9f3f2);--line:light-dark(#a8551b,#d98a4e);--hot:light-dark(#d6127e,#ff5fae);--soft:light-dark(#13242e26,#e9f3f22e)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -57,7 +57,7 @@ ul{list-style:none;margin:0;padding:0;font-size:15px}li{display:flex;justify-con
 </style></head><body><main>
 <h1 id="t"></h1><p id="s"></p><p id="old" hidden></p><p id="paused" hidden></p>
 <div class="key"><span><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--ink)" stroke-width="2"/></svg>directed by the main session</span><span><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--line)" stroke-width="2"/></svg>directed by an agent, or its job</span><span id="k"><svg viewBox="0 0 34 10"><path d="M0 5H34" stroke="var(--hot)" stroke-width="2" stroke-dasharray="4 4"/></svg>exchange messages</span></div>
-<nav id="tabs"><a href="#graph" id="t0">All agents</a><a href="#how" id="t1">How it works</a></nav>
+<nav id="tabs"><a href="#graph" id="t0">All agents</a><a href="#how" id="t1">How it works</a></nav><p id="ex"></p>
 <section id="w" hidden><div id="map"><svg aria-hidden="true"></svg></div><div id="rounds"></div></section>
 <div id="g"><svg aria-hidden="true"></svg><div id="left"></div><div id="right"></div></div>
 <section><h2>Handovers to a fresh agent</h2><ul id="h"></ul></section>
@@ -74,6 +74,7 @@ const A=D.agents,nb=A.filter(bad).length;
 $('t').textContent=A.length+(A.length==1?' agent':' agents')+' alive, '+(nb?nb+(nb==1?' needs':' need')+' attention':A.length?'all working or waiting for something real':'none started yet');
 $('s').textContent=D.project+', as of '+when(D.time)+'.'+(D.usesjobs?' '+D.running+' jobs running, '+D.pending+' waiting for a machine, '+D.queued+' more in the queue.':'');
 const late=Math.round((Date.now()/1000-D.time)/60);if(late>90){$('old').hidden=false;$('old').textContent='This copy is '+ago(late)+' old. The project may be paused, or the upload is late.'}
+$('ex').innerHTML=D.experiments.map(([n,u])=>`<a href="${esc(u)}">${esc(n)}</a>`).join(' &nbsp; ');
 if(D.paused){$('paused').hidden=false;$('paused').textContent=(D.paused.how=='stop'?'The loop is stopped':'The loop is paused')+' since '+when(D.paused.since)+'. No new jobs and no alerts until you resume it; jobs already running go on.'}
 const st=a=>`<div class="st"><span><span class="dot"></span>${D.paused&&a.state!='WORKS'?'paused':word[a.state]||'not checked yet'}</span>${a.context==null?(a.context===null?'<span>memory not known</span>':''):`<span><span class="bar ${a.context>D.limit?'f':''}"><i style="width:${Math.min(100,a.context)}%"></i></span>${a.context} % full</span>`}</div>`;
 const node=a=>`<a class="n ${esc(a.state)} ${bad(a)?'hot':''} ${a.director?'lead':''}" href="#agent-${esc(a.id)}" id="n-${esc(a.id)}"><b>${esc(a.name)}</b>${esc(a.plain)}${st(a)}</a>`;

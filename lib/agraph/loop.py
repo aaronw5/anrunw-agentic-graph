@@ -48,7 +48,7 @@ def collect(p, now=None):
     if any(p.kind(r) == 'page' for r in p.table()):
         for n, since, *_ in web.behind(p):
             if now - since > p['checks.page_minutes'] * 60: bad['PAGE ' + n] = (f"PAGE the web copy of {n} is {util.hm(now - since)} behind: is the page agent alive?", 'ops')
-    for n in web.PAGES:
+    for n in web.pages(p):
         t = util.load(web.state(p, n), {}).get('refused')
         if t: bad['REFUSED ' + n] = (t, 'ops')
     if ops and (util.age(p.q('waits', 'main.json')) or 1e9) > 90: bad['NOT_WAITING main'] = ('NOT_WAITING the main session is not waiting for alerts: write to it, it starts "agraph wait main" in the background', 'ops')

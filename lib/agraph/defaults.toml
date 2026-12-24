@@ -25,6 +25,7 @@ main_id = "agents/MAIN_SESSION"    # program and id of the main session, newest 
 pipeline = "agents/pipeline.json"  # next steps and the files that start them
 entered = "experiments/results_entered.json"
 pages = "pages/PAGES.md"            # address of each web page
+terms = "notes/TERMS.md"            # terms explained on the pages of experiments, one a line: term; other form | explanation
 results = ["SUMMARY.md", "*_judged*.md"]   # names of files that hold a scored result
 closed = []                         # path patterns that no page may show
 

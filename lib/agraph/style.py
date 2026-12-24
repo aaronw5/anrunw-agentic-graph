@@ -2,7 +2,7 @@
   agraph style [file ...]     findings, one a line; without files: all of them. The loop does it with the other checks; a program with hooks does it when such a file has just been written.
 Patterns are hints, not proof: a hit in a quotation or in a technical meaning is fine."""
 import glob, os, re
-from . import util
+from . import util, web
 WORDS = r"\b(delv\w+|pivotal|crucial\w*|underscor\w+|showcas\w+|testament|tapestry|landscape of|intricate|seamless\w*|leverag\w+|boasts?|bolster\w*|serves? as|stands? as|striking\w*|remarkabl\w+|compelling|punchline|deep dive|shed(?:s|ding)? light|paves? the way|at its core|tells? a story|hidden in plain|under the hood|in a nutshell|game.chang\w+)\b"
 PATTERNS = [(r'\bnot (only|just|merely)\b[^.;]{3,80}\bbut\b', 'not only ... but'), (r"\bit(?:'s| is) not (?:just )?[^.;,]{3,50}[,;] (?:it|but)\b", 'not X, but Y'), (r', (highlighting|underscoring|emphasi[sz]ing|reflecting|demonstrating|showcasing|ensuring)\b', '-ing clause that explains the importance'),
             (r'\s—\s.*\s—\s', 'dashes as decoration'), (r'\b(Additionally|Moreover|Furthermore|Notably|Importantly|Interestingly),', 'opening word')]
@@ -47,7 +47,7 @@ def check(p, f):
 
 
 def files(p):
-    drawn = {p.folder('pages', n, 'index.html') for n in ('agents', 'experiments')}          # made by agraph from texts that are checked themselves
+    drawn = {p.folder('pages', n, 'index.html') for n in web.pages(p)}          # made by agraph from texts that are checked themselves
     return [f for f in dict.fromkeys([p.file('table')] + [f for x in p['style.files'] for f in sorted(glob.glob(p.at(x), recursive=True))]) if os.path.isfile(f) and f not in drawn and '/' + p['folders.archive'] + '/' not in f]
 
 

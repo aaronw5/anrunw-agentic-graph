@@ -62,6 +62,70 @@ os.makedirs(f'experiments/results/{name}', exist_ok=True); json.dump(rows, open(
 '''
 
 
+SHORT_RESULT = """# Short rests
+Mean height of 6 loaves at each resting time, two ovens.
+
+| hours of rest | height (cm) |
+|---|---|
+| 0 | 6.0 |
+| 1 | 8.5 |
+| 2 | 9.3 |
+| 3 | 9.7 |
+
+- FAILED: "the growth does not slow down": the first hour adds 2.5 cm, the last one only 0.4 cm.
+- Held: no loaf shrinks.
+"""
+SHORT = """title: Loaf height after short rests
+paper: P1
+order: 1
+question: How much does a loaf grow in the first three hours of rest?
+why: Recipes ask for very different resting times. The paper needs to know first whether resting changes the height at all.
+experiment: We baked 24 loaves from the same dough in two ovens, six after each of four resting times. The height was measured one hour after baking.
+result: Loaves that had rested for 3 hours were 9.7 cm high, those without rest 6.0 cm. Most of the growth came in the first hour (2.5 cm). The third hour added only 0.4 cm, although we had predicted that the growth would not slow down.
+conclusion: Resting makes a loaf higher, but each further hour helps less. Whether a loaf falls again after a long rest is not shown by these data.
+figure: heights.svg | Mean height of six loaves against the hours of rest. The curve flattens after the first hour.
+table: hours of rest | height (cm)
+row: 0 | 6.0
+row: 1 | 8.5
+row: 2 | 9.3
+row: 3 | 9.7
+failed: The growth does not slow down. The last hour added 0.4 cm, the first one 2.5 cm.
+held: No loaf shrinks.
+limits: One kind of flour and one kitchen temperature.
+agent: Resting time
+"""
+LONG = """title: Loaf height after long rests
+paper: P1
+order: 2
+question: Does a loaf fall when the dough rests too long?
+why: If a loaf falls again, there is a best resting time, and the paper can name it.
+experiment: Loaves rest for up to 8 hours before baking, in two ovens. The heights after 4 and after 8 hours are compared in each oven.
+predicts: The height after 8 hours is below the height after 4 hours in both ovens.
+plans: PLAN_rest_long
+jobs: rest-long-*
+agent: Resting time
+"""
+OVEN = """title: Crust at different oven heats
+paper: P2
+order: 1
+question: How does the thickness of the crust depend on the heat of the oven?
+why: Bakers choose the heat by habit. The paper asks how much of the crust this choice explains.
+experiment: Three loaves are baked at each of five heats between 180 and 250 degrees, and the crust is measured in the middle of the loaf.
+predicts: The crust at 250 degrees is at least twice as thick as the crust at 180 degrees.
+plans: PLAN_oven
+agent: Oven heat
+"""
+BACKGROUND = "Dough rises while it rests, because yeast makes gas. The baked loaf is higher when more gas stays in the dough. This paper asks how long dough should rest, and tests it by baking loaves from the same dough after different times.\n"
+TERMS = "# Terms explained on the pages\ndough | flour, water, yeast and salt, mixed and not yet baked\nresting time; resting times | the hours between mixing the dough and baking it\n"
+
+
+def plot(heights):
+    """A small drawing of the heights, without any package"""
+    X = [90 + 150 * i for i in range(len(heights))]; Y = [330 - 28 * h for h in heights]; text = lambda x, y, s, more='': f'<text x="{x}" y="{y}" text-anchor="middle" {more}>{s}</text>'
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="sans-serif" font-size="16"><rect width="640" height="400" fill="#fff"/><path d="M60 30V330H600" fill="none" stroke="#111"/>' + ''.join(f'<path d="M55 {330 - 28 * h}H60" stroke="#111"/>' + text(40, 335 - 28 * h, h) for h in (0, 2, 4, 6, 8, 10))
+        + f'<polyline points="{" ".join(f"{x},{y:.0f}" for x, y in zip(X, Y))}" fill="none" stroke="#0b4f8a" stroke-width="2"/>' + ''.join(f'<circle cx="{x}" cy="{y:.0f}" r="5" fill="#0b4f8a"/>' + text(x, 352, i) for i, (x, y) in enumerate(zip(X, Y))) + text(330, 385, 'hours of rest') + text(18, 180, 'height of the loaf (cm)', 'transform="rotate(-90 18 180)"') + '</svg>\n')
+
+
 def build(folder, jobs='local', session=SESSION):
     """The project in the middle of its work: two papers, seven agents, one of them replaced before, helpers, jobs, a scored study with a failed prediction."""
     x = Example(folder, session)
@@ -80,9 +144,9 @@ def build(folder, jobs='local', session=SESSION):
     x.agraph('checks'); x.agraph('draw'); x.agraph('agent', 'replace', 'Resting time (P1)', PROOF, ok=0)          # a handover that has been done
     x.write('agents/resting.md', NOTES.format('Resting time', 'How does the height of a loaf depend on the hours the dough rests? Plan: experiments/plans/PLAN_rest_long.md', 'Short rests are scored. Long rests: rest-long-1 and rest-long-2.', '1. When both jobs have ended: score them once as the plan written beforehand says.', 'FAILED: the height does not grow without end; it falls after about 4 hours (rest_short/SUMMARY.md).'))
     x.write('experiments/plans/PLAN_rest_long.md', '# Long rests\nQuestion: does a loaf fall when the dough rests too long?\nPrediction, stored before baking: the height after 8 hours is below the height after 4 hours in both ovens. Failure: it is not in one of them.\n')
-    x.write('experiments/results/rest_short/SUMMARY.md', '# Short rests\nLoaves grow from 6.0 to 9.7 cm in the first 3 hours (24 loaves).\n- FAILED: "the growth does not slow down": the last hour adds only 0.4 cm.\n- Held: no loaf shrinks.\n')
-    x.write('experiments/results/rest_short/SUMMARY.study.md', 'title: Short rests\npaper: 1\norder: 1\nquestion: How much does a loaf grow in the first hours of rest?\nclaim: Resting pays off at first\nnetworks: 24 loaves, two ovens\nfinding: Loaves grow from 6.0 to 9.7 cm in the first 3 hours.\nheld: No loaf shrinks.\nfailed: The growth does not slow down. The last hour adds only 0.4 cm.\nagent: Resting time\n')
-    x.write('experiments/plans/PLAN_rest_long.study.md', 'title: Long rests\npaper: 1\norder: 2\nquestion: Does a loaf fall when the dough rests too long?\nclaim: There is a best resting time\nnetworks: loaves from two ovens\nplans: PLAN_rest_long\njobs: rest-long-*\nagent: Resting time\n')
+    x.write('experiments/results/rest_short/SUMMARY.md', SHORT_RESULT); x.write('experiments/results/rest_short/SUMMARY.study.md', SHORT); x.write('experiments/results/rest_short/heights.svg', plot([6.0, 8.5, 9.3, 9.7]))
+    x.write('experiments/plans/PLAN_rest_long.study.md', LONG); x.write('experiments/plans/PLAN_oven.md', '# Oven heat\nQuestion: how does the crust depend on the heat of the oven?\nPrediction, stored before baking: the crust at 250 degrees is at least twice as thick as at 180 degrees.\n'); x.write('experiments/plans/PLAN_oven.study.md', OVEN)
+    x.write('notes/background_p1.md', BACKGROUND); x.write('notes/TERMS.md', TERMS)
     x.write('STATE.md', x.read('STATE.md') + '- Short rests (rest_short/SUMMARY.md): 6.0 to 9.7 cm in 3 hours. FAILED: the growth does slow down.\n'); x.agraph('entered', 'experiments/results/rest_short/SUMMARY.md', ok=0)
     x.write('code/bake.py', BAKE)
     if jobs == 'local': x.write('queue/2_resting.txt', '# agents/resting.md\n# loaves after long rests, first oven\njob rest-long-1 cpu=1 mem=1 : python3 code/bake.py rest_long 1 1\n# second oven\n# after rest-long-1\njob rest-long-2 cpu=1 mem=1 : python3 code/bake.py rest_long 2 1\n')

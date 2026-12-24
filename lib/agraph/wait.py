@@ -72,6 +72,7 @@ def due(p, d):
     if what == 'ops' and time.time() - d['since'] > p['checks.round_minutes'] * 60: return 'Regular round.'
     if what == 'page':
         B = web.behind(p)
+        for n, *_ in B: web.tell(p, n)
         if B: return 'The web copy is behind. ' + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' Steps: agraph role page'
     if what == 'jobs':
         s = util.load(p.q('state.json'), {})

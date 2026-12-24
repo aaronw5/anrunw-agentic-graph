@@ -5,7 +5,7 @@ from unittest import mock
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; sys.path[:0] = [os.path.join(R, 'tests'), os.path.join(R, 'example'), os.path.join(R, 'lib')]
 import nothing_real
 import project as E
-from agraph import adapters, agents, alerts, clean, agent_list, handover, jobqueue, jobs, loop, steps, util, wait
+from agraph import adapters, agents, alerts, clean, agent_list, handover, jobqueue, jobs, loop, steps, studies, util, wait, web
 from agraph.adapters import claude_code
 from agraph.config import Project
 OPEN = []
@@ -153,7 +153,7 @@ class Loop(Base):
     def test_whole_example(self):
         x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[checks]\nturn_seconds = 3\n\n[context]').replace('at_once = 2', 'at_once = 1')); w = self.wait('jobs', 'rest-long-1', 'rest-long-2', '--agent', 'agents/resting.md'); m = self.wait('main')
         x.agraph('start', ok=0); self.addCleanup(x.agraph, 'end'); self.assertIn('already running', x.agraph('start')); self.assertEqual(w.wait(60), 0); self.assertIn('rest-long-2 ok', w.communicate()[0]); self.assertTrue(x.read('experiments/results/rest_long/heights_2.json'))
-        for n in ('agents',): self.until(lambda: '<html' in x.read(f'pages/{n}/index.html'), 15); self.assertEqual(clean.bad(p, x.read(f'pages/{n}/index.html')), [])
+        for n in ('agents', 'experiments-p1', 'experiments-p2'): self.until(lambda: '<html' in x.read(f'pages/{n}/index.html'), 15); self.assertEqual(clean.bad(p, x.read(f'pages/{n}/index.html')), []); self.assertNotIn('error page', x.read('queue/log.txt'))
         x.agraph('pause', ok=0); m = m if m.poll() is None else self.wait('main'); x.write('queue/1_new.txt', 'job new-1 : echo hello\n'); os.utime(x.root + '/agents/oven.md', (1, 1)); time.sleep(6); self.assertIsNone(self.state('new-1')); self.assertNotIn('OLD', x.read('queue/alerts.txt')); self.assertIn('PAUSED', x.agraph('status'))
         x.agraph('resume', ok=0); self.assertIn("user's switch", m.communicate(timeout=20)[0]); self.until(lambda: self.state('new-1') == 'ok'); self.assertIn('hello', x.read('queue/logs/new-1.log')); self.assertNotIn('error', x.read('queue/log.txt')); x.agraph('end', ok=0); self.assertIn('was not running', x.agraph('end'))
     def test_loads_itself_again(self):
@@ -234,8 +234,25 @@ class Copies(Base):
 
 
 class Pages(Base):
-    @unittest.expectedFailure
-    def test_experiments_page(self): x, p = self.project(); x.agraph('draw'); self.assertIn('Short rests', x.read('pages/experiments/index.html'))          # studies.py is still a stub
+    def shown(self, page='experiments-p1'): return json.loads(re.search(r'<script type="application/json" id="d">(.*?)</script>', self.x.read(f'pages/{page}/index.html'), re.S)[1])
+    def test_experiments_page(self):
+        x, p = self.project(); x.agraph('draw'); D = self.shown()['studies']; self.assertEqual(set(D), {'rest-short', 'plan-rest-long'}); self.assertEqual(set(self.shown('experiments-p2')['studies']), {'plan-oven'})
+        s = D['rest-short']; self.assertEqual((s['state'], s['title'], len(s['table']), len(s['failed']), len(s['held'])), ('scored', 'Loaf height after short rests', 5, 1, 1)); self.assertIn('9.7 cm', s['result']); self.assertTrue(os.path.exists(f"{x.root}/pages/experiments-p1/{s['figs'][0]['file']}")); self.assertEqual(s['agent'], ['Resting time (P1)', E.PROOF])
+        l = D['plan-rest-long']; self.assertEqual((l['state'], l['result'], l['time'], len(l['predicts'])), ('queued', '', None, 1)); h = x.read('pages/experiments-p1/index.html'); self.assertNotRegex(h, '__[A-Z]+__'); self.assertEqual(clean.bad(p, h), []); self.assertIn('yeast makes gas', h)
+        self.assertEqual(json.loads(x.read('pages/experiments-p1/data/study/rest-short.json')), s); self.assertIn('experiments-p1/index.html', x.read('pages/agents/index.html')); self.assertEqual(studies.undescribed(p), [])
+    def test_plan_becomes_result(self):
+        x, p = self.project(); f = 'experiments/results/rest_long/SUMMARY.md'; x.write(f, '# Long rests\nPlan: PLAN_rest_long. After 8 hours 9.1 cm.\n'); x.agraph('draw'); D = self.shown()['studies']; self.assertEqual(set(D), {'rest-short', 'rest-long'}); s = D['rest-long']
+        self.assertEqual((s['state'], s['title'], s['result'], len(s['predicts'])), ('result', 'Loaf height after long rests', '', 1)); self.has(studies.undescribed(p), 'STUDY experiments/results/rest_long/SUMMARY.study.md')
+        x.write(f[:-3] + '.study.md', 'title: Loaf height after long rests\npaper: P1 and P2\nwhy_P2: The crust too.\nresult: After 8 hours 9.4 cm.\nfigure: ../../../../outside.png | no\nfigure: gone.png\n'); L = studies.undescribed(p); self.has(L, 'NUMBER'); self.assertIn('9.4', ' '.join(L)); self.assertEqual(sum(l.startswith('FIGURE') for l in L), 2)
+        x.agraph('draw'); self.assertEqual(self.shown()['studies']['rest-long']['state'], 'scored'); self.assertEqual(self.shown('experiments-p2')['studies']['rest-long']['why'], 'The crust too.')
+    def test_closed_results_are_not_shown(self):
+        x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]\n', '[files]\nclosed = ["experiments/results/secret_*"]\n\n[context]\n', 1)); x.write('experiments/results/secret_test/SUMMARY.md', '# Kept back\nPLAN_rest_long gives 7.7\n'); x.agraph('draw')
+        self.assertEqual(set(self.shown()['studies']), {'rest-short', 'plan-rest-long'}); self.assertNotIn('Kept back', x.read('pages/experiments-p1/index.html')); self.assertEqual(studies.undescribed(Project(x.root)), [])
+    def test_only_changes_are_uploaded(self):
+        x, p = self.project(); x.agraph('draw'); n = 'experiments-p1'; F = lambda: next((sorted(f) for q, _, f, _ in web.behind(p) if q == n), []); at = lambda *a: [f'pages/{n}/{k}' for k in a]
+        self.assertEqual(F(), at('data/info.json', 'data/study/plan-rest-long.json', 'data/study/rest-short.json', 'figures/rest-short-heights.svg', 'index.html')); web.tell(p, n); x.agraph('uploaded', n, 'v1', ok=0); x.agraph('draw'); self.assertEqual(F(), [])
+        w = 'experiments/results/rest_short/SUMMARY.study.md'; x.write(w, x.read(w).replace('8.5', '8.50').replace('result: Loaves', 'result: All loaves')); x.agraph('draw'); self.assertEqual(F(), at('data/info.json', 'data/study/rest-short.json'))
+        web.tell(p, n); x.write(w, x.read(w).replace('All loaves', 'Both loaves')); x.agraph('draw'); x.agraph('uploaded', n, 'v2', ok=0); x.agraph('draw'); self.assertEqual(F(), at('data/info.json', 'data/study/rest-short.json'))          # changed while it was being uploaded
     def data(self): return json.loads(re.search(r'<script type="application/json" id="d">(.*?)</script>', self.x.read('pages/agents/index.html'), re.S)[1])
     def test_agents_page(self):
         x, p = self.project(); agents.look(p); x.agraph('draw'); D = self.data(); A = {a['id']: a for a in D['agents']}; self.assertEqual((A[E.WRITER]['boss'], A[E.LEAD]['boss'], A[E.DIR1]['boss']), (E.LEAD, E.DIR1, 'main')); self.assertEqual(A[E.PROOF]['before'], [E.OLD]); self.assertNotIn('kept back', json.dumps(D)); self.assertEqual([r['at'] for r in D['rounds']], [['writer'], ['director']])
@@ -243,7 +260,7 @@ class Pages(Base):
         x, p = self.project(); u = os.path.expanduser('~'); x.write('agents/oven.md', x.read('agents/oven.md').replace('None yet.', f'{u}/secret/place and somebody{chr(64)}mail.invalid and {x.root}/notes/a.md')); agents.look(p); x.agraph('draw'); h = x.read('pages/agents/index.html'); self.assertNotIn(u, h); self.assertNotIn('mail.invalid', h); self.assertIn('notes/a.md', h); self.assertEqual(clean.bad(p, h), [])
     def test_one_paper_three_papers_none(self):
         x, p = self.project(); t = x.read('agraph.toml').split('[[paper]]')[0]
-        for n in (0, 1, 3): x.write('agraph.toml', t + ''.join(f'\n[[paper]]\nkey = "P{i + 1}"\ntitle = "T{i + 1}"\n' for i in range(n))); agents.look(Project(x.root)); self.assertIn('drawn', x.agraph('draw')); self.assertEqual(len(self.data()['papers']), n + 1)
+        for n in (0, 1, 3): x.write('agraph.toml', t + ''.join(f'\n[[paper]]\nkey = "P{i + 1}"\ntitle = "T{i + 1}"\n' for i in range(n))); agents.look(Project(x.root)); self.assertIn('drawn', x.agraph('draw')); self.assertEqual(len(self.data()['papers']), n + 1); self.assertEqual(self.shown('experiments-p1' if n else 'experiments')['info']['links'][-1][0], 'Agents')
 
 
 if __name__ == '__main__': unittest.main()
