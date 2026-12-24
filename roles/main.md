@@ -15,7 +15,7 @@ Before running work is stopped because of a short remark of the user: think it t
 1. `agraph agent add "Name (KEY)" --plain "what it does, for the user" --does "details" --role <role>` writes the row and a notes file.
 2. Complete the notes file: Task, Next, Closed. The prompt says only that the agent reads it and goes on, so what is missing there is missing for the agent.
 3. `agraph launch "Name (KEY)"` starts it, or prints the prompt. In your program: {{how.start}}
-You start the operations agent, "Operations (all)", then for every paper a director, "Director (KEY)", and the writer of its draft, "Writer (KEY)", when the director asks for one. Operations starts all other agents of the table, and these their own helpers. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
+You start the operations agent, "Operations (all)", then for every paper a director, "Director (KEY)", and agents that serve all papers, such as the page agent. A director starts the science agents and the writer, "Writer (KEY)", of its paper; every agent starts its own helpers. When an agent is full, operations starts its successor; you start those of operations, directors and writers. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
 The successor of operations, of a director or of a writer comes from you: the alerts ENDED, SUCCESSOR and NO_SUCCESSOR name it, `agraph launch` starts it; then tell operations.
 
 ## The loop

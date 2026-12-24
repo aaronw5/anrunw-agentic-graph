@@ -14,10 +14,12 @@ Agents are roles, not separate programs. A small project needs only some of them
 | Main session | talks with you, directs the directors | you | the whole project; it is replaced when its context is full | your program; first box of the agents page |
 | Operations | keeps agents, jobs and notes going, solves alerts | main session | the whole project | agents page, left |
 | Director of a paper | judges the results, decides the claim and what is run and written | main session | as long as the paper | agents page, first box of the paper |
-| Writer of a paper | plans the draft, writes it with helpers, checks it, hands it to the director | main session, when the director asks | one draft or several; between two drafts its box stays and says what it waits for | agents page, "Writer of" and the title |
-| Science agents | one experiment each: plan, jobs, result, description | operations | until the result is described | agents page, under the director; page of experiments |
-| Page agent | uploads the pages when they have changed | operations | the whole project | agents page, "Other agents" |
+| Writer of a paper | plans the draft, writes it with helpers, checks it, hands it to the director | the director of the paper | one draft or several; between two drafts its box stays and says what it waits for | agents page, "Writer of" and the title |
+| Science agents | one experiment each: plan, jobs, result, description | the director of the paper | until the result is described | agents page, under the director; page of experiments |
+| Page agent | uploads the pages when they have changed | main session | the whole project | agents page, "Other agents" |
 | Helpers | one task: text, figures, appendix or style of a draft, a check, a review | the agent that needs them | minutes to hours | agents page, under that agent while they work ("Helper: text"), afterwards in the list of every agent |
+
+A new agent is started by the one it works for. An agent whose context is full is replaced by a fresh one with the same role, which reads its notes file and goes on: the operations agent starts it, for the operations agent itself, the directors and the writers the main session. It keeps working for the same agent as before.
 
 An agent that was started by another agent may be missing in the list your own program shows. The agents page (`pages/agents/index.html`) shows all of them, also those that have finished.
 

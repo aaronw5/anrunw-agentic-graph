@@ -6,7 +6,7 @@ from .config import REPO
 
 
 def spawn_text(p): return (f"Rule of this project on starting agents ({p['folders.agents']}/WHEN_TO_START_AN_AGENT.md): not for something that a few commands of your own settle, that a hook or the loop could do, or that an agent in {p['files.table']} already works on (write to it instead). "
-    "Good reasons: long reading of which only the conclusion is needed, independent work beside yours, eyes that do not know your view. The order names the goal, what is known, the files, what counts as finished and what stays closed. Operations, directors and writers are started by the main session only.")
+    "Good reasons: long reading of which only the conclusion is needed, independent work beside yours, eyes that do not know your view. The order names the goal, what is known, the files, what counts as finished and what stays closed. A new agent is started by the one it works for: science agents and the writer of a paper by its director, directors and operations by the main session, helpers by the agent that needs them.")
 
 
 def reload_text(p, source, cut=9500):
