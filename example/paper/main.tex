@@ -1,0 +1,27 @@
+% An invented paper of the invented project about bread.
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=30mm]{geometry}
+\usepackage{hyperref}
+\hypersetup{pdftitle={Resting time and the height of a loaf}}
+\title{Resting time and the height of a loaf}
+\author{A. Baker \and B. Miller}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Recipes ask for very different resting times. We baked 24 loaves from the same dough after resting times between zero and three hours and measured their height.
+% src: experiments/results/rest_short/SUMMARY.md
+Three hours of rest raise the height from 6.0 to 9.7\,cm, and most of the growth comes in the first hour.
+\end{abstract}
+\section{Introduction}
+\label{sec:introduction}
+Dough rises while it rests, because yeast makes gas. Bakers know that a loaf can rest too briefly~\cite{miller2020}. How much each further hour adds is rarely measured.
+
+This paper measures the height of the baked loaf against the hours of rest. Section~\ref{sec:method} describes the baking, Section~\ref{sec:results} the heights.
+\input{sections/method}
+\input{sections/results}
+\section{Conclusion}
+Resting makes a loaf higher, but each further hour helps less. Whether a loaf falls again after a long rest is not shown by these data.
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

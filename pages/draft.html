@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="description" content="Draft of a paper: the LaTeX source, which can be edited, with files, sections and search on the left, the typeset pages on the right, joined line by line.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" integrity="sha384-zaeBlB/vwYsDRSlFajnDd7OydJ0cWk+c2OWybl3eSUf6hW2EbhlCsQPqKr3gkznT" crossorigin="anonymous">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14171a);--ink:light-dark(#1b1e21,#e6e8ea);--dim:light-dark(#575d63,#a4abb2);--line:light-dark(#d5d8db,#3a4046);--link:light-dark(#0b4f8a,#8cc0f0);--bad:light-dark(#b3261e,#ff9a8f);--fill:light-dark(#f4f4f2,#1e2327)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+p{margin:0 0 8px;max-width:72ch}.dim{color:var(--dim)}.bad{color:var(--bad)}[hidden]{display:none!important}
+a{color:var(--link);text-underline-offset:3px;text-decoration-thickness:1px}a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+button,input{font:16px "Source Sans 3",system-ui,sans-serif;color:inherit;background:var(--bg);border:1px solid var(--dim);border-radius:4px;min-height:44px;padding:0 12px}button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav{display:flex;flex-wrap:wrap;gap:0 22px;margin:6px 0 0}nav a{padding:9px 0;min-height:42px}nav a[aria-current]{color:var(--ink);font-weight:600;text-decoration:none}
+#note{color:var(--bad)}code{font:13px/1.5 ui-monospace,Menlo,monospace}
+html,body{height:100%}body{display:flex;flex-direction:column;overflow:hidden}
+header{padding:10px 16px 8px;border-bottom:1px solid var(--line)}header h1{font-size:19px;margin:0}header nav{gap:0 18px;margin:0;font-size:15px}header nav a{padding:6px 0;min-height:34px}header p{margin:0;font-size:14px;max-width:none}
+#top{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;justify-content:space-between}
+button,input,select{font-size:15px;min-height:36px}select{font-family:inherit;color:inherit;background:var(--bg);border:1px solid var(--dim);border-radius:4px;padding:0 8px;max-width:100%}
+#app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,var(--l,50%)) 9px minmax(0,1fr)}
+#src,#out{display:flex;flex-direction:column;min-height:0}
+.bar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--fill);font-size:14px}.bar label{display:flex;gap:6px;align-items:center;min-height:36px;cursor:pointer}.bar label input{min-height:0}
+#find{flex:1 1 130px;width:130px}#open{flex:0 1 210px;width:0}#at{margin-left:auto;white-space:nowrap}
+#st{padding:6px 12px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.4;max-height:40%;overflow:auto}#st p{margin:0;max-width:none}#st button{margin:4px 8px 2px 0}#st pre{margin:4px 0;white-space:pre-wrap;font-size:13px;max-height:130px;overflow:auto}#save:not(:disabled){font-weight:600}#save:disabled{opacity:.5;cursor:default}
+#mid{flex:1;min-height:0;display:flex;position:relative}
+#side{flex:0 0 220px;overflow:auto;border-right:1px solid var(--line);padding:8px 0 20px;font-size:14px;line-height:1.35;background:var(--bg)}
+#side h2{font-size:14px;margin:12px 12px 4px;color:var(--dim)}#side button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;font-size:14px;line-height:1.35;min-height:32px;padding:6px 12px;overflow-wrap:anywhere}#side button:hover{background:var(--fill)}#side button[aria-current=true]{background:var(--fill);font-weight:600}#side .sub{padding-left:26px}#side small{color:var(--dim);display:block;font-size:13px;font-weight:400}#side p{margin:4px 12px}
+#ed{flex:1;min-width:0;position:relative}#ed>p{padding:14px}
+.CodeMirror{position:absolute;inset:0;height:100%;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink)}.CodeMirror-gutters{background:var(--fill);border-right:1px solid var(--line)}.CodeMirror-linenumber{color:var(--dim);cursor:pointer}.CodeMirror-cursor{border-color:var(--ink)}.CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:light-dark(#cfe0f1,#2f4a66)}
+.cm-s-default .cm-tag,.cm-s-default .cm-keyword{color:light-dark(#0b4f8a,#8cc0f0)}.cm-s-default .cm-atom,.cm-s-default .cm-number{color:light-dark(#8a4b00,#f0b878)}.cm-s-default .cm-variable-2,.cm-s-default .cm-string{color:light-dark(#6b2f7a,#d9a9e8)}.cm-s-default .cm-comment{color:light-dark(#5d6b5d,#98a898)}.cm-s-default .cm-bracket{color:var(--dim)}.cm-s-default .cm-error{color:inherit}
+.hit{background:light-dark(#fff0b8,#574a13)}.found{background:light-dark(#ffd766,#7a6410)}
+#split{cursor:col-resize;background:var(--fill);border:solid var(--line);border-width:0 1px;touch-action:none;display:grid;place-items:center}#split::after{content:"";width:3px;height:36px;border-radius:2px;background:var(--dim)}#split:focus-visible{outline:2px solid var(--link)}
+#pdf{flex:1;overflow:auto;background:light-dark(#dfe1e3,#0c0e10);padding:12px;overflow-anchor:none}
+figure{position:relative;margin:0 auto 12px;width:var(--z,100%);max-width:none}figure img{display:block;width:100%;height:auto;background:#fff;cursor:pointer}figure i{position:absolute;background:#ffe48a;mix-blend-mode:multiply;pointer-events:none;border-radius:2px}
+#sw{display:none}
+@media(max-width:1050px){#side{position:absolute;inset:0 auto 0 0;width:min(300px,85%);z-index:9;box-shadow:4px 0 12px #0003}}
+@media(max-width:640px){header{padding:8px 12px 6px}header h1{font-size:17px}#app{grid-template-columns:minmax(0,1fr)}#split{display:none}#sw{display:flex;gap:8px;padding:6px 12px 0}#sw button{flex:1;min-height:44px}body[data-v=pdf] #src,body[data-v=src] #out{display:none}.bar button,.bar select,#find{min-height:44px;font-size:16px}#side button{min-height:44px;font-size:16px}#pdf{padding:6px}#at{margin-left:0}}
+</style></head><body data-v="pdf">
+<header><div id="top"><h1 id="h"></h1><nav id="n" aria-label="Other pages"></nav></div><p id="s"></p><p id="note" role="status" hidden></p>
+<div id="sw"><button type="button" data-v="src">Source</button><button type="button" data-v="pdf">PDF</button></div></header>
+<div id="app"><section id="src" aria-label="LaTeX source"><div class="bar"><button type="button" id="files" aria-expanded="true">Files</button><button type="button" id="save" disabled>Save</button><select id="open" aria-label="File"></select><input id="find" type="search" placeholder="Search in all files" aria-label="Search in all files"><button type="button" id="go">Show in PDF</button><label><input type="checkbox" id="c" checked>Source notes</label></div>
+<div id="st" role="status"></div><div id="mid"><div id="side"></div><div id="ed"></div></div></section>
+<div id="split" role="separator" aria-orientation="vertical" aria-label="Border between source and PDF" tabindex="0"></div>
+<section id="out" aria-label="PDF"><div class="bar"><select id="dr" aria-label="Draft"></select><button type="button" id="less" aria-label="Smaller">−</button><button type="button" id="fit">Fit width</button><button type="button" id="more" aria-label="Larger">+</button><span id="at"></span></div><div id="pdf" tabindex="0"></div></section></div>
+<script type="application/json" id="d">__DATA__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js" integrity="sha384-ZYmwuq4n2gOcNxMSiJ6jyTj+BbIrilr7p6dlq6q5nmSWKmsH9UU4K1qqjycMkfmR" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js" integrity="sha384-n2wtKiiFdL2aVjOQU5/wAHr99MFhapi3cCgkCmuoYubaWJEBZ4pJQKZvwtPBC6Zj" crossorigin="anonymous"></script>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const when=t=>new Date(t*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+// puts a new text into the page and touches only what differs: boxes are matched by id or data-k; what the reader has opened stays open
+const key=n=>n.nodeType==1?n.id||n.dataset.k||'':'';
+const one=(a,b)=>{if(a.isEqualNode(b))return;if(a.nodeType!=1){if(a.data!=b.data)a.data=b.data;return}
+for(const x of [...b.attributes])if(a.getAttribute(x.name)!=x.value)a.setAttribute(x.name,x.value);for(const x of [...a.attributes])if(!b.hasAttribute(x.name)&&!(x.name=='open'&&a.nodeName=='DETAILS'))a.removeAttribute(x.name);kids(a,b)};
+const kids=(a,b)=>{const N=[...b.childNodes],have=new Set(N.map(key)),old={};for(const n of [...a.childNodes])if(key(n)){if(have.has(key(n)))old[key(n)]=n;else n.remove()}let x=a.firstChild;
+for(const n of N){const k=key(n),m=k?old[k]:x&&!key(x)&&x.nodeName==n.nodeName?x:null;if(m&&m.nodeName==n.nodeName){if(m==x)x=x.nextSibling;else a.insertBefore(m,x);one(m,n)}else a.insertBefore(n,x)}
+while(x){const y=x.nextSibling;x.remove();x=y}};
+const put=(e,html)=>{const t=document.createElement('template');t.innerHTML=html;kids(e,t.content)};
+const warn=t=>{$('note').hidden=!t;$('note').textContent=t||''};
+// the data built into the page are shown first; on a web server the page looks into data/ and takes only the files that have changed
+const built=JSON.parse($('d').textContent);let docs=built.docs,mode='',store=null,busy=0;
+const get=f=>fetch('data/'+f+'.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status));
+// where a saved change goes: 'desk' = the command agraph serve, 'db' = the database of a page on the web, '' = nowhere, the page can only be read
+const post=async x=>{const r=await fetch('edits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(x)}),a=await r.json().catch(()=>({}));if(!r.ok)throw new Error(a.error||'error '+r.status)};
+const desk={load:()=>fetch('edits',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)),save:(id,x)=>post({id,data:x}),drop:(id,at)=>post({id,drop:at})};
+const db={save:(id,x)=>store.doc('edit/'+id).set(x),drop:id=>store.doc('edit/'+id).delete()};
+const target=()=>mode=='desk'?desk:db;
+const keep={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let E={},L={},trouble='',sure=0,saving=0;
+let I=built.info,D=I.drafts[0],F='',cm=null,q='',lit=[],zoom=1,fresh='',sideOpen=innerWidth>1050,marks=[];
+const phone=()=>innerWidth<=640,view=v=>{document.body.dataset.v=v;document.querySelectorAll('#sw button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==v));if(v=='src')cm?.refresh()};
+const rec=f=>D.files.find(x=>x.path==f),source=id=>docs['file/'+id],raw=f=>source(rec(f)?.id)?.text,txt=f=>L[rec(f)?.id]?.text??saved(f),sync=()=>{const y=docs['sync/'+D.id];return y&&y.sum==D.sum?y:null};
+// ---- line in the PDF's own source <-> line in the source as it is now
+const shift=(f,n,a,b)=>{const m=source(rec(f)?.id)?.moved||[];let r=null;for(const x of m)if(x[a]&&x[a]<=n)r=x;return r?(r[b]?r[b]+n-r[a]:Math.max(1,(m.filter(x=>x[a]<n&&x[b]).pop()||[1,1])[b])):n};
+// all places of one line in the PDF, in reading order: [page,y,x0,x1]
+const places=(fi,n)=>{const o=[];for(const [p,r] of Object.entries(sync()?.pages||{}))for(let j=0;j<r.length;j+=5)if(r[j+3]==fi&&r[j+4]==n)o.push([+p,r[j],r[j+1],r[j+2]]);return o.sort((a,b)=>a[0]-b[0]||(a[2]>D.size[0]/2-6)-(b[2]>D.size[0]/2-6)||a[1]-b[1])};
+const mark=(o,now,smooth)=>{lit.forEach(e=>e.remove());lit=o.map(([p,y,a,b])=>{const e=document.createElement('i');e.style.cssText=`left:${100*a/D.size[0]-.3}%;width:${100*(b-a)/D.size[0]+1.6}%;top:${100*(y-9)/D.size[1]}%;height:${1200/D.size[1]}%`;$('p'+p)?.append(e);return e});if(now!=null&&lit[now])to(+o[now][0],o[now][1])};
+const to=(p,y=0)=>{const g=$('p'+p),b=$('pdf');if(phone())view('pdf');if(g)b.scrollTop=g.offsetTop-b.offsetTop+(y?y/D.size[1]*g.offsetHeight-b.clientHeight/3:-8)};
+const line=(n,part=0)=>{if(!cm)return;const l=Math.min(n,cm.lineCount())-1,ch=Math.floor(cm.getLine(l).length*part);marks.forEach(m=>cm.removeLineClass(m,'background','hit'));marks=[cm.addLineClass(l,'background','hit')];cm.setCursor({line:l,ch});cm.refresh();const c=cm.charCoords({line:l,ch},'local');cm.scrollTo(0,c.top-cm.getScrollInfo().clientHeight/3)};
+const fromPdf=(p,x,y)=>{const Z=sync();if(!Z)return;const r=Z.pages[p]||[];let b=-1,c=1e9;for(let j=0;j<r.length;j+=5){const d=Math.abs(y-r[j]+3)+.6*Math.max(0,r[j+1]-x,x-r[j+2]);if(d<c){c=d;b=j}}if(b<0)return;
+const fi=r[b+3],n=r[b+4],o=places(fi,n);let all=0,at=0;for(const s of o){if(s[0]==p&&s[1]==r[b]&&s[2]==r[b+1])at=all+Math.min(Math.max(x-s[2],0),s[3]-s[2]);all+=s[3]-s[2]+4}
+mark(o);if(phone())view('src');openFile(Z.files[fi]);line(same(Z.files[fi],shift(Z.files[fi],n,0,1)),at/all)};
+const toPdf=(f,n,part=0)=>{const Z=sync(),fi=Z?Z.files.indexOf(f):-1;if(fi<0)return false;const m=shift(f,n,1,0);let k=m,o=places(fi,k);if(!o.length){k=1e9;for(const r of Object.values(Z.pages))for(let j=0;j<r.length;j+=5)if(r[j+3]==fi&&r[j+4]>=m&&r[j+4]<k)k=r[j+4];o=k<1e9?places(fi,k):[]}if(!o.length)return false;
+let all=o.reduce((s,x)=>s+x[3]-x[2],0),w=part*all,i=0;while(i<o.length-1&&w>o[i][3]-o[i][2]){w-=o[i][3]-o[i][2];i++}mark(o,i);return true};
+// ---- what the reader changes. T: the source as it is in the paper; E: saves (document edit/<file id>); I.edits: what became of them; L: typed and not saved
+const slot=id=>'typed:'+I.project+':'+I.key+':'+id,H=id=>(I.edits||{})[id],memory=(()=>{try{localStorage.setItem('typed?','1');localStorage.removeItem('typed?');return true}catch{return false}})();
+const held=id=>{const e=E[id],h=H(id);return !e||h&&h.at>e.at?'':!h||h.at<e.at?'waiting':['taken','sent'].includes(h.state)?'':h.state};
+const saved=f=>{const i=rec(f)?.id;return held(i)?E[i].text:raw(f)};
+const can=f=>!!(I.edit&&D.id==I.edit.draft&&mode&&!I.edit.cannot&&self.CodeMirror&&rec(f)&&!rec(f).no&&raw(f)!=null);
+// a line of the paper's source -> the same line in the text on the screen (back: the other way round)
+const same=(f,n,back)=>{const x=raw(f),y=txt(f);if(x==null||x==y)return n;const [a,b]=(back?[y,x]:[x,y]).map(t=>t.split('\n'));let p=0,s=0;while(p<a.length&&a[p]==b[p])p++;if(n<=p)return n;while(s<Math.min(a.length,b.length)-p&&a[a.length-1-s]==b[b.length-1-s])s++;return n>a.length-s?n+b.length-a.length:Math.min(n,b.length)};
+// typed text is kept in the browser at once, where the browser allows it, otherwise in the database two seconds later
+const timers={},write=id=>{clearTimeout(timers[id]);delete timers[id];const v=L[id];try{if(memory)v?localStorage.setItem(slot(id),JSON.stringify(v)):localStorage.removeItem(slot(id));else if(store)(v?store.doc('typing/'+id).set({...v}):store.doc('typing/'+id).delete()).catch(()=>{trouble='The text you are typing cannot be kept: save before you leave this page.';state()})}catch{trouble='This browser has no room to keep what you are typing: save before you leave this page.'}};
+const park=id=>{clearTimeout(timers[id]);timers[id]=setTimeout(()=>write(id),memory?200:2000)};
+const chain=id=>held(id)?{base:E[id].base,after:[...(E[id].after||[]),E[id].at]}:{base:source(id).text,after:[]};
+const typed=()=>{const id=rec(F).id,t=cm.getValue(),was=!!L[id];if(t==saved(F)&&!L[id]?.mine)delete L[id];else L[id]={...(L[id]||chain(id)),text:t};park(id);sure=0;if(was!=!!L[id])side();state()};
+const save=async()=>{if(saving||!mode)return;saving=1;trouble='';state();for(const f of D.files){const id=f.id,l=L[id];if(!l||!can(f.path))continue;const e=E[id],wait=held(id)=='waiting',at=Math.max(Date.now(),(e?.at||0)+1,(H(id)?.at||0)+1),x={path:f.path,base:l.base,text:l.text,at,after:l.after.slice(-50)};if(l.mine)x.mine=l.mine;
+if(wait){const o=[...(e.also||[])];if(!l.after.includes(e.at))o.push({path:e.path,base:e.base,text:e.text,at:e.at,after:[...(e.after||[])]});if(o.length)x.also=o}
+try{if(mode=='db'&&new Blob([JSON.stringify(x)]).size>240000)throw new Error('the file is too long to be saved here');await target().save(id,x);E[id]=x;if(L[id]?.text==l.text)delete L[id];else if(L[id])L[id]={base:l.base,text:L[id].text,after:[...x.after,at]};write(id)}catch(z){trouble=`${f.path} could not be saved: ${z?.message||z}. Your text is still here; try again.`}}
+saving=0;side();state();look()};
+const drop=async()=>{const id=rec(F).id;if(!sure){sure=1;return state()}sure=0;try{if(L[id]){delete L[id];write(id)}else if(E[id]){await target().drop(id,E[id].at);delete E[id]}}catch(z){trouble='This could not be removed: '+(z?.message||z)}openFile(F);side();state()};
+const tag=id=>L[id]?'not saved':({waiting:'saved, not yet in the paper',error:'not taken over',conflict:'changed in two places'})[held(id)]||'';
+const state=()=>{const f=rec(F);$('save').disabled=saving||!D.files.some(x=>L[x.id]&&can(x.path));$('save').textContent=saving?'Saving':'Save';if(!f||f.no||!I.edit){$('st').hidden=true;return}$('st').hidden=false;
+const id=f.id,h=H(id),e=E[id],k=held(id),m=x=>Math.round(x/60),B=(a,t)=>`<button type="button" data-a="${a}">${t}</button>`,del=t=>B('drop',sure?'Remove it for good':t);let t='';
+if(D.id!=I.edit.draft)t='This is an earlier draft. Only the newest one can be edited.';else if(I.edit.cannot)t='Reading only: '+esc(I.edit.cannot)+'.';else if(!mode)t=location.protocol=='file:'?'Reading only. To edit, run <code>agraph serve</code> in the project folder and open the address it prints.':'Reading only: this copy cannot send changes to the paper.';else if(!self.CodeMirror)t='The editor could not be loaded, so nothing can be edited now.';
+else if(L[id])t='<b>Not saved.</b> '+(memory?'Your text is kept in this browser until you save it.':'Your text is kept, also when the page is loaded again.')+(!L[id].after.length&&raw(F)!=null&&raw(F)!=L[id].base?' The file has changed in the paper since you began; both changes are joined after you save.':'')+' '+del('Discard');
+else if(k=='waiting')t=h?.at==e.at?`<b>Saved, not in the paper yet.</b> ${esc(h.why||'')} It is tried again by itself.`+(mode=='desk'?' '+del('Take back'):''):`<b>Saved ${when(e.at/1000)}, not in the paper yet.</b> `+(Date.now()-e.at>(mode=='desk'?600:I.edit.minutes*60+900)*1000?'This takes longer than usual. Is the loop running (<code>agraph status</code>)? Your text is safe.':mode=='desk'?'The loop takes it over within a few minutes, when it compiles.':`Saved changes are read every ${I.edit.minutes} minutes.`)+' '+del('Take back');
+else if(k=='error')t=`<b class="bad">Not in the paper: it does not compile or may not go out.</b><pre>${esc(h.why)}</pre>Nothing was changed. Your text is kept: correct it and save again. ${del('Discard my change')}`;
+else if(k=='conflict')t=`<b class="bad">Not in the paper: the same lines were changed there meanwhile.</b> Nothing was overwritten. The paper now has:<pre>${(h.here||[]).map(x=>esc(x)||'(these lines were removed)').join('\n…\n')}</pre>Correct your text and save again, or choose: ${B('mine','Use my lines')}${del('Discard my change')}`;
+else if(h?.state=='taken')t=`<b>In the paper since ${when(h.time)}.</b> `+(!I.edit.overleaf?'':h.why?`Not on Overleaf yet: ${esc(h.why)}.`:'It goes to Overleaf at the next round.');
+else if(h?.state=='sent')t=`Your last change of this file is in the paper and on Overleaf since ${when(h.time)}.`;
+else t='You can edit this file. Save puts the change into the paper'+(I.edit.overleaf?' and on Overleaf.':'.');
+if(can(F)&&I.edit.scripts.some(x=>F.startsWith(x)))t+=' <span class="bad">This file is written by a script, which replaces your change when it runs again.</span>';
+const o=D.files.filter(x=>x.path!=F&&tag(x.id));if(o.length)t+='<br>Other files: '+o.map(x=>`<button type="button" data-o="${esc(x.path)}">${esc(x.path)}: ${tag(x.id)}</button>`).join('');
+put($('st'),`<p>${t}</p>`+(trouble?`<p class="bad">${esc(trouble)}</p>`:''))};
+$('st').onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.o)return openFile(b.dataset.o);if(b.dataset.a=='drop')return drop();const id=rec(F).id,x=E[id];if(!x)return;L[id]={...chain(id),text:x.text,mine:x.at};await save()};
+$('save').onclick=save;addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()=='s'){e.preventDefault();save()}});addEventListener('pagehide',()=>Object.keys(timers).forEach(write));document.addEventListener('visibilitychange',()=>{if(document.hidden)Object.keys(timers).forEach(write)});setInterval(()=>state(),60000);
+const recall=()=>{for(const x of D.files){let v=null;try{v=memory&&JSON.parse(localStorage.getItem(slot(x.id)))}catch{}if(v&&!L[x.id])L[x.id]=v}};
+// ---- source
+const R=I.notes?new RegExp(I.notes):null,cutAt=l=>{const m=l.match(/^(?:[^\\%]|\\[^])*%/);return m?m[0].length-1:-1},isNote=l=>{const k=cutAt(l);return k>=0&&R&&R.test(l.slice(k).trim())?k:-1},only=l=>{const k=isNote(l);return k>=0&&!l.slice(0,k).trim()};
+const notes=()=>{if(!cm)return;cm.getAllMarks().forEach(m=>m.note&&m.clear());if($('c').checked||!R)return;const L=cm.getValue().split('\n');cm.operation(()=>{for(let i=0;i<L.length;i++){const k=isNote(L[i]);if(k<0)continue;if(only(L[i])){let j=i;while(j+1<L.length&&only(L[j+1]))j++;const end=j+1<L.length;cm.markText(end||!i?{line:i,ch:0}:{line:i-1,ch:L[i-1].length},end?{line:j+1,ch:0}:{line:j,ch:L[j].length},{collapsed:true,readOnly:true}).note=1;i=j}
+else cm.markText({line:i,ch:L[i].slice(0,k).trimEnd().length},{line:i,ch:L[i].length},{collapsed:true,readOnly:true}).note=1}})};
+const openFile=f=>{const stay=F==f;F=f;sure=0;const t=txt(f);state();$('open').value=f;document.querySelectorAll('#side [data-f]').forEach(b=>b.setAttribute('aria-current',b.dataset.f==f));
+if(t==null){$('ed').hidden=false;if(cm){cm.getWrapperElement().style.display='none'}let p=$('ed').querySelector('p')||$('ed').appendChild(document.createElement('p'));p.textContent=rec(f)?.no?'This file is not shown, it contains personal data. What may stand there is named in private.allowed of agraph.toml.':f?'The source is not here yet.':'There is no LaTeX source beside the PDF.';return}
+$('ed').querySelector('p')?.remove();if(!cm){if(!self.CodeMirror){const p=document.createElement('pre');p.style.cssText='position:absolute;inset:0;overflow:auto;padding:12px;margin:0';p.textContent=t;$('ed').replaceChildren(p);return}
+cm=CodeMirror($('ed'),{value:'',mode:'stex',lineNumbers:true,lineWrapping:true,readOnly:true});cm.on('change',(c,x)=>{if(x.origin!='setValue')typed()});cm.on('gutterClick',(c,l)=>shown(l+1));cm.on('dblclick',(c,e)=>{if(phone()&&can(F))return;const p=c.coordsChar({left:e.clientX,top:e.clientY});shown(p.line+1,p.ch/Math.max(1,c.getLine(p.line).length))})}
+cm.getWrapperElement().style.display='';cm.setOption('readOnly',!can(f));if(cm.getValue()!=t){const y=cm.getScrollInfo().top,c=cm.getCursor();cm.setValue(t);cm.clearHistory();marks=[];notes();if(stay){cm.setCursor(c,null,{scroll:false});cm.scrollTo(0,y)}}else if(!stay)cm.clearHistory();cm.refresh()};
+const shown=(n,part)=>{if(!toPdf(F,same(F,n,1),part))warn(sync()?'This line has no place in the PDF.':'The places in this PDF are not known; the sections still lead there.');else warn('')};
+// ---- lists
+const side=()=>{const w=q.toLowerCase();let h='';if(w.length>1){let k=0;for(const x of D.files)(txt(x.path)||'').split('\n').forEach((l,i)=>{const a=l.toLowerCase().indexOf(w);if(a<0||(!$('c').checked&&only(l)))return;k++;if(k<=300)h+=`<button type="button" data-g="${i+1}" data-p="${esc(x.path)}" data-c="${a/l.length}">${esc((a>30?'… ':'')+l.slice(Math.max(0,a-30),a+70))}<small>${esc(x.path)}, line ${i+1}</small></button>`});h=`<p class="dim">${k} ${k==1?'line':'lines'} with “${esc(q)}”${k>300?', the first 300 are shown':''}</p>`+h}
+else h='<h2>Sections</h2>'+D.heads.map((x,i)=>`<button type="button" class="${x[1]>1?'sub':''}" data-h="${i}">${esc(x[0])}</button>`).join('')+'<h2>Files</h2>'+D.files.map(x=>`<button type="button" data-f="${esc(x.path)}" aria-current="${x.path==F}">${esc(x.path)}${tag(x.id)?`<small class="bad">${tag(x.id)}</small>`:D.newer.includes(x.path)?'<small>changed since the PDF</small>':''}</button>`).join('');
+$('side').innerHTML=h;$('side').hidden=!sideOpen;$('files').setAttribute('aria-expanded',sideOpen)};
+const head=()=>{document.title='Draft, '+I.title;$('h').textContent=D.title;put($('n'),I.links.map(([w,u])=>`<a href="${esc(u)}">${esc(w)}</a>`).join(''));
+const N=D.newer;put($('s'),(D.pics.length?'PDF of '+esc(when(D.time))+'.':'There is no PDF yet.')+(D.why?` <span class="bad">${D.pics.length?'The newest version is not shown: ':''}${esc(D.why)}</span>`:N.length?` <span class="bad">The source is newer than the PDF</span> (${N.length==1?esc(N[0]):N.length+' files'}, ${when(D.changed)}); a new PDF is made when nobody is writing.`:'')+(D.open?` <span class="bad">${D.open} open ${D.open==1?'reference':'references'} (??).</span>`:'')+(D.pdf?` <a href="${esc(D.pdf)}">PDF file</a>`:''));
+put($('dr'),I.drafts.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join(''));$('dr').value=D.id;$('dr').disabled=I.drafts.length<2;put($('open'),D.files.map(x=>`<option value="${esc(x.path)}">${esc(x.path)}</option>`).join(''));$('open').value=F};
+const pages=()=>{lit=[];$('pdf').innerHTML=D.pics.map((f,i)=>`<figure id="p${i+1}"><img src="${esc(f+fresh)}" width="${Math.round(D.size[0]*2)}" height="${Math.round(D.size[1]*2)}" alt="Page ${i+1} of ${D.pics.length}"${i>1?' loading="lazy"':''}></figure>`).join('');where()};
+const where=()=>{const b=$('pdf'),m=b.scrollTop+b.clientHeight/3;let n=1;for(const g of b.children)if(g.offsetTop-b.offsetTop<=m)n=+g.id.slice(1);$('at').textContent=D.pics.length?`Page ${n} of ${D.pics.length}`:'';return n};
+const draft=id=>{D=I.drafts.find(x=>x.id==id)||I.drafts[0];if(!rec(F))F=D.files[0]?.path||'';recall();head();side();pages();openFile(F)};
+const size=z=>{zoom=Math.min(4,Math.max(.4,z));const n=where();$('pdf').style.setProperty('--z',zoom*100+'%');to(n)};
+// ---- events
+$('side').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(innerWidth<=1050){sideOpen=false;side()}if(b.dataset.f)openFile(b.dataset.f);else if(b.dataset.h){const x=D.heads[b.dataset.h],f=D.files[x[2]].path,v=document.body.dataset.v;openFile(f);line(same(f,x[3]));if(!toPdf(f,x[3])&&x[4])to(x[4]);if(phone())view(v)}else{openFile(b.dataset.p);line(+b.dataset.g,+b.dataset.c);cm&&cm.getAllMarks().forEach(m=>m.find1&&m.clear());if(cm){const l=+b.dataset.g-1,a=cm.getLine(l).toLowerCase().indexOf(q.toLowerCase());cm.markText({line:l,ch:a},{line:l,ch:a+q.length},{className:'found'}).find1=1}}};
+$('files').onclick=()=>{sideOpen=!sideOpen;side();cm?.refresh()};$('open').onchange=e=>openFile(e.target.value);$('find').oninput=e=>{q=e.target.value.trim();if(q.length>1)sideOpen=true;side()};$('c').onchange=e=>{keep.set('notes',e.target.checked?'':'hide');notes();cm?.refresh();side()};
+$('go').onclick=()=>{if(cm){const c=cm.getCursor();shown(c.line+1,c.ch/Math.max(1,cm.getLine(c.line).length))}};
+$('pdf').onclick=e=>{const g=e.target.closest('figure');if(!g)return;const r=g.getBoundingClientRect();if(!sync())return warn('The places in this PDF are not known; the sections still lead there.');fromPdf(+g.id.slice(1),(e.clientX-r.left)/r.width*D.size[0],(e.clientY-r.top)/r.height*D.size[1])};
+$('pdf').addEventListener('scroll',where,{passive:true});$('dr').onchange=e=>{draft(e.target.value);history.replaceState(null,'','#'+D.id)};$('less').onclick=()=>size(zoom/1.2);$('more').onclick=()=>size(zoom*1.2);$('fit').onclick=()=>size(1);
+$('sw').onclick=e=>{const b=e.target.closest('button');if(b)view(b.dataset.v)};
+const border=x=>{x=Math.min(80,Math.max(20,x));$('app').style.setProperty('--l',x+'%');$('split').setAttribute('aria-valuenow',Math.round(x));keep.set('border',x);cm?.refresh()};
+$('split').onpointerdown=e=>{$('split').setPointerCapture(e.pointerId);$('split').onpointermove=m=>border(m.clientX/innerWidth*100)};$('split').onpointerup=$('split').onpointercancel=()=>$('split').onpointermove=null;
+$('split').onkeydown=e=>{const k={ArrowLeft:-3,ArrowRight:3}[e.key];if(k){e.preventDefault();border(+(keep.get('border')||50)+k)}};
+const hash=()=>{const m=location.hash.match(/^#(d\d+)(?:-p(\d+))?$/);if(m){const x=I.drafts.find(x=>x.id==m[1]);if(x&&x!=D)draft(x.id);if(m[2])to(+m[2])}};
+$('c').checked=keep.get('notes')!='hide';if(keep.get('border'))border(+keep.get('border'));view('pdf');draft(D.id);addEventListener('hashchange',hash);hash();
+$('c').parentElement.hidden=!Object.entries(docs).some(([k,x])=>k.startsWith('file/')&&x.text.split('\n').some(l=>isNote(l)>=0));
+// ---- new data
+const come=(n,N)=>{const s=D.sum;I=n;docs=N;D=I.drafts.find(x=>x.id==D.id)||I.drafts[0];if(!rec(F))F=D.files[0]?.path||'';for(const x of D.files)if(L[x.id]&&!L[x.id].mine&&L[x.id].text==saved(x.path)){delete L[x.id];park(x.id)}head();side();openFile(F);if(D.sum!=s){fresh='?'+D.sum;pages()}};
+const same_=(a,b)=>JSON.stringify(a)==JSON.stringify(b);
+const look=async()=>{if(busy||!location.protocol.startsWith('http'))return;busy=1;try{if(mode=='desk'){const e=(await desk.load()).edits;for(const k in e)if(E[k]?.at>e[k].at)e[k]=E[k];if(!same_(e,E)){E=e;openFile(F);side()}}
+const n=await get('info');if(!same_(n,I)){const N={};await Promise.all(Object.entries(n.sums).map(async([k,c])=>{N[k]=I.sums[k]==c&&docs[k]?docs[k]:await get(k)}));come(n,N)}warn('')}catch{if(mode=='desk')warn('The command agraph serve does not answer. What you type is kept in this browser.')}busy=0};
+(async()=>{const c=self.claude?.use?await Promise.race([(async()=>self.claude.use('db'))(),new Promise(r=>setTimeout(r,20000,null))]).catch(()=>null):null;
+if(c&&I.edit.minutes){store=c;mode='db';if(!memory)try{for(const d of (await store.collection('typing').get()).docs)L[d.id]??=d.data()}catch{}
+store.collection('edit').limit(1000).onSnapshot(s=>{const o=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));for(const k in E)if(o[k]&&E[k].at>o[k].at)o[k]=E[k];E=o;openFile(F);side()},()=>{mode='';openFile(F);warn('The database of this page cannot be read, so nothing can be edited now.')})}
+else if(location.protocol.startsWith('http')&&!c)try{await desk.load();mode='desk'}catch{}
+openFile(F);side();await look();setInterval(look,mode=='desk'?4000:60000)})();
+const hot=self.claude?.hot;hot?.snapshot?.(()=>({d:D.id,f:F,s:cm?.getScrollInfo().top||0,p:$('pdf').scrollTop,v:document.body.dataset.v,z:zoom}));hot?.ready?.(x=>{if(!x?.d)return;if(x.d!=D.id)draft(x.d);if(rec(x.f))openFile(x.f);view(x.v||'pdf');if(x.z)size(x.z);setTimeout(()=>{$('pdf').scrollTop=x.p;cm?.scrollTo(0,x.s)},300)});
+}</script></body></html>

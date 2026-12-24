@@ -113,8 +113,34 @@ files = ["**/*.study.md", "pages/**/*.html", "paper*/**/*.tex", "p[0-9]*/**/*.te
 rules = "agents/WRITING_STYLE.md"
 words = []                          # more words to look at
 
+[latex]                             # sources of the papers; docs/DRAFTS.md
+command = ""                        # makes the PDF, the name of the main file is added; "" = tectonic, otherwise latexmk -pdf
+network = true                      # tectonic may fetch packages that are not here yet
+confine = true                      # a compile can read neither the home folder nor the project (macOS: sandbox-exec, Linux: bwrap); without this protection changes from outside are not tried
+reads = []                          # more folders outside the paper that a compile needs, e.g. "~/texlive"
+seconds = 120                       # then a compile is stopped
+write_pdf = true                    # a missing or older PDF in the folder of the paper is replaced
+more = []                           # files a compile needs and agraph does not find by itself, e.g. "data/*.csv", relative to the folder of the paper
+leave_out = ["__pycache__", "archive"]     # folders of a paper that a compile does not read
+notes = '^%+ *src:'                 # comments that stay here: the page can hide them, Overleaf never gets them ("" = none)
+top = 0.075                         # what stands above this share of the page, or below the next, is not joined with the source (running title, page number)
+bottom = 0.93
+
+[draft]                             # page of a draft
+quiet_minutes = 10                  # a new PDF is made when the sources have been left alone for this long
+dpi = 150
+scripts = []                        # beginnings of paths whose files are written by scripts, e.g. "tables/": the page warns before they are edited
+web_edits_minutes = 0               # how often the page agent reads what was saved on the web copy; 0 = the web copy is not read
+
+[overleaf]                          # for papers with an address of Overleaf
+send = true                         # false: changes on Overleaf come here, nothing goes there
+every_minutes = 10
+author = "agraph <agraph@example.org>"     # name and address in the history on Overleaf
+message = "Changes from the project folder"
+
 [private]
 words = []                          # taken out of every web page, besides the user name and the home folder
+allowed = []                        # what may stand in a paper all the same, e.g. the e-mail address of an author
 words_file = ""                     # the same, one word per line, in a file outside the project
 
 # One block per paper. "key" stands in brackets behind the names of its agents, e.g. "Director (P1)".
@@ -122,5 +148,7 @@ words_file = ""                     # the same, one word per line, in a file out
 # key = "P1"
 # title = "Paper 1"
 # subject = "one line for the user"
-# draft = "paper1/main.pdf"         # when it changes, its web page is due
-# page = "pages/paper1/index.html"
+# draft = "paper1/main.pdf"         # its .tex file stands beside it; agraph draws the page pages/draft-p1/
+# earlier = ["paper1/draft1/main.pdf"]      # earlier drafts, shown on the same page
+# overleaf = "https://git.overleaf.com/<project id>"     # never with a password or token
+# page = "pages/paper1/index.html"  # only for a page of your own: alert DRAFT when the PDF is newer

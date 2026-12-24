@@ -32,6 +32,12 @@ Work
   checks                      run all checks now, without raising alerts
   draw                        draw the web pages now             look         look at the agents now and draw
   uploaded <page> <version>   after an upload of a page
+Papers (docs/DRAFTS.md)
+  draft [<paper>]             compile and draw the page of the draft now
+  serve [--port N]            the pages in a browser on this machine; what is saved on the page of a draft goes into the paper
+  edits in <paper> <file>     changes saved in the database of a page on the web, as the page agent has read them
+  overleaf join <paper> | sync [<paper>] | dry <paper> | resolved <paper>      a paper and its Overleaf project; join: the first time, by the user
+Upkeep
   save | backup [--full]      commit now | copy the repository to the backup place now
   hooks [--install]           what the programs should run by themselves; asks before it changes a settings file
 Everywhere: --project <folder>, otherwise the project of the current folder. Settings: agraph.toml; all of them with their defaults: lib/agraph/defaults.toml"""
@@ -278,6 +284,22 @@ def command(a):
     if c == 'draw':
         from . import loop
         E = []; loop.draw(p, E.append); print('\n'.join(E) or 'drawn: ' + p['folders.pages']); return bool(E)
+    if c == 'draft':
+        from . import draft, latex
+        s = latex.one(p, a[0]) if a else None
+        if a and not s: print('papers with a draft: ' + (', '.join(x.x['key'] for x in latex.papers(p)) or 'none')); return 1
+        r = draft.draw(p, s.key if s else None, again=True); E = list(filter(None, r.values())) + list(draft.alerts(p).values()); print('\n'.join(E) or 'drawn: ' + (', '.join(p.rel(p.folder('pages', f'draft-{k}', 'index.html')) for k in r) or 'no paper has a draft yet')); return bool(E)
+    if c == 'serve':
+        from . import serve
+        n = option(a, '--port'); return say(serve.main(p, int(n) if n and n.isdigit() else 8765))
+    if c == 'edits':
+        from . import edits, latex
+        s = latex.one(p, a[1]) if a[:1] == ['in'] and len(a) == 3 else None
+        if not s: print('usage: agraph edits in <paper> <file with the answer of the database | none>'); return 1
+        print(f'{edits.read(s, a[2])} new'); return 0
+    if c == 'overleaf':
+        from . import overleaf
+        return say(overleaf.command(p, a))
     if c == 'uploaded':
         from . import web
         return say(web.uploaded(p, a))

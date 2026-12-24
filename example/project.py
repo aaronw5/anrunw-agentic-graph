@@ -1,6 +1,6 @@
 """An invented project about bread, with invented conversations of agents, so that agraph can be tried and tested without Claude Code.
 Everything here is made up. The conversations have the form in which Claude Code writes them; they lie in the example's own folder, not in ~/.claude."""
-import json, os, re, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SESSION = '00000000-0000-4000-8000-000000000001'
 def aid(n): return 'a' + f'{n:016x}'
@@ -28,6 +28,10 @@ class Example:
     def read(self, f):
         f = os.path.join(self.root, f)
         return open(f).read() if os.path.exists(f) else ''
+
+    def paper(self, folder='p1'):
+        """The draft of the first paper, invented as well (example/paper)"""
+        shutil.copytree(os.path.join(REPO, 'example', 'paper'), os.path.join(self.root, folder), dirs_exist_ok=True)
 
     # ---- conversations
     def file(self, i): return os.path.join(self.talks, self.session + '.jsonl') if i == 'main' else os.path.join(self.talks, self.session, 'subagents', f'agent-{i}.jsonl')

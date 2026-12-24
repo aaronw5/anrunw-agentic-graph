@@ -4,15 +4,18 @@ from . import clean, util
 
 
 def experiments(paper): return 'experiments-' + re.sub(r'[^a-z0-9]+', '-', paper['key'].lower()).strip('-')
-def pages(p): return ['agents'] + ([experiments(x) for x in p.papers] or ['experiments'])
+def draft(paper): return 'draft-' + experiments(paper).removeprefix('experiments-')
+def pages(p):
+    from . import latex
+    return ['agents'] + ([experiments(x) for x in p.papers] or ['experiments']) + [draft(s.x) for s in latex.papers(p)]
 def state(p, name): return p.q(f'page_{name}.json')
 def md5(b): return hashlib.md5(b.encode() if isinstance(b, str) else b).hexdigest()
 
 
-def publish(p, name, html, sig, frame=None, texts=None, pictures=None):
+def publish(p, name, html, sig, frame=None, texts=None, pictures=None, test=clean.bad):
     """Writes a page and the files beside it if nothing personal is left in them; a file that has not changed is not written again. frame: the page without its data, when these are also in texts;
     then a change of the data alone does not send the page again. The web copy is behind at once when sig has changed, for other changes after checks.page_hours."""
-    f = state(p, name); s = util.load(f, {}); left = clean.bad(p, '\n'.join([html, *(texts or {}).values()]))
+    f = state(p, name); s = util.load(f, {}); left = test(p, '\n'.join([html, *(texts or {}).values()]))
     if left:
         why = f"REFUSED page {name} was not written, it contains: {', '.join(left)[:200]}"
         if s.get('refused') != why: s['refused'] = why; util.save(f, s)

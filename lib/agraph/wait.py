@@ -11,7 +11,7 @@ How to use it: a program that starts an agent again at the end of a background c
   if the program cuts long commands off, add --minutes <less than that>: it ends in time with "Nothing yet", and you start it again.
   With --then-notify the command returns at once, the loop does the waiting and notifies the agent at its end (only where "agraph programs" says that a script can reach it)."""
 import glob, os, re, time
-from . import adapters, handover, mail, util, web
+from . import adapters, edits, handover, mail, util, web
 from .config import NAME
 from .jobqueue import items
 KINDS = ('ops', 'main', 'page', 'jobs', 'files', 'message')
@@ -73,7 +73,8 @@ def due(p, d):
     if what == 'page':
         B = web.behind(p)
         for n, *_ in B: web.tell(p, n)
-        if B: return 'The web copy is behind. ' + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' Steps: agraph role page'
+        E = [f"Read the collection edit in the database of page {web.draft(s.x)}, then: agraph edits in {s.x['key']} <file with the answer, or none>." for s in edits.due(p)]
+        if B or E: return ('The web copy is behind. ' if B else '') + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' ' * bool(B) + ' '.join(E + ['Steps: agraph role page'])
     if what == 'jobs':
         s = util.load(p.q('state.json'), {})
         done = [x for x in names if s.get(x) in ('ok', 'failed', 'refused', 'settled')]

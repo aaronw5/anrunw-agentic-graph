@@ -1,9 +1,9 @@
 """The loop: one process on this machine, without any model. Every turn: submit jobs, draw the pages. Every checks.every_minutes: the checks and the alerts. Every hour: a commit.
 It loads itself again when its own files or agraph.toml have changed and the new version passes a dry turn; otherwise it goes on with the old one and says so."""
 import fcntl, glob, os, sys, time, traceback
-from . import adapters, agents, alerts, gitsave, commands, handover, jobqueue, jobs, notes, steps, style, util, wait, web
+from . import adapters, agents, alerts, draft, edits, gitsave, commands, handover, jobqueue, jobs, notes, overleaf, steps, style, util, wait, web
 from .config import NAME, REPO, Project
-DRAW = ('graph', 'studies')
+DRAW = ('graph', 'studies', 'draft')
 
 
 def draw(p, say):
@@ -45,6 +45,9 @@ def collect(p, now=None):
     for f, o in S.items(): bad['STYLE ' + f] = (f"STYLE {f}: {len(o)} places to look at, for instance {o[0]}: whoever wrote it reads it again as the user would (agraph style {f})", 'ops')
     try: bad.update(commands.found(p))
     except Exception as e: bad['CHECK commands'] = (f'CHECK commands does not run: {e!r}', 'both')
+    for m in (draft, edits, overleaf):
+        try: bad.update({k: (t, 'ops') for k, t in m.alerts(p).items()})
+        except Exception as e: bad['CHECK ' + m.__name__] = (f"CHECK {m.__name__.split('.')[-1]} does not run: {e!r}", 'both')
     if any(p.kind(r) == 'page' for r in p.table()):
         for n, since, *_ in web.behind(p):
             if now - since > p['checks.page_minutes'] * 60: bad['PAGE ' + n] = (f"PAGE the web copy of {n} is {util.hm(now - since)} behind: is the page agent alive?", 'ops')
@@ -79,7 +82,11 @@ def turn(p, last, say):
     if time.time() - last >= p['checks.every_minutes'] * 60 - 5: alerts.update(p, collect(p)); last = time.time()
     else: D, _ = agents.look(p); alerts.quickly(p, {} if D['limit'] else handover.alerts(p, D, time.time()))          # the end of an agent is said within one turn
     if p['programs.notify_by_loop'] and not p.paused(): after_limit(p, say); wait.serve(p, util.load(p.q('agents.json'), {}), say)
-    jobqueue.turn(p); draw(p, say); return last
+    jobqueue.turn(p)
+    for m in (edits, overleaf):          # changes of the drafts: from their pages, from and to Overleaf
+        try: m.turn(p, say)
+        except Exception as e: say(f"error {m.__name__.split('.')[-1]} {e!r}"[:200])
+    draw(p, say); return last
 
 
 def after_limit(p, say):
@@ -107,7 +114,7 @@ def main(p, once=False):
             time.sleep(2)
             if not os.path.exists(p.at(NAME)) and not os.path.isdir(p.root): return          # the project folder is gone
             if os.path.exists(p.q('STOP_LOOP')): os.replace(p.q('STOP_LOOP'), p.q('STOP_LOOP.last')); say('loop ended'); return
-            if p.paused() != was: break          # the switch works at once
+            if p.paused() != was or not was and os.path.exists(p.q('edits', 'new')): break          # the switch works at once, and so does a change saved on a page
         try: v = version(p)
         except OSError: continue
         if v != mine and time.time() - v > 5:

@@ -37,6 +37,15 @@ def main(p):
         for f in ('manifest', 'shell_manifest'): need(os.path.exists(p.at(k[f])), f'{k[f]} is missing (templates/cluster of this repository)')
         if not jobs.incomplete(p) and shutil.which(k['kubectl']) and jobs.cluster(p) is None: bad.append('the cluster does not answer: ' + jobs.kube(p, 'get', 'jobs', '-l', k['label'])[2].strip()[-150:])
         if not k['helper']: note.append('no helper pod: how a job ended is known only while the cluster keeps it (ttlSecondsAfterFinished)')
+    from . import latex, overleaf
+    for s in latex.papers(p):
+        if latex.cannot(p): note.append(f"{s.x['title']}: {latex.cannot(p)}; the page shows the source, changes are not taken over")
+        lack = [x for x in ('pdfinfo', 'pdftotext', 'pdftoppm') if not shutil.which(x)]
+        if lack: note.append(f"{s.x['title']}: {', '.join(lack)} missing (poppler): the page has no pictures of the PDF")
+        if (s.x.get('overleaf') or '').strip():
+            try: overleaf.Joined(p, s.x)
+            except latex.Stop as e: bad.append(f"{s.x['title']}: {e}")
+            if not overleaf.joined(s): note.append(f"{s.x['title']} has an address of Overleaf and is not joined yet: the user runs agraph overleaf join {s.x['key']} in a terminal")
     if p['backup.kind'] == 'none': note.append('no backup (backup.kind): the project exists only on this disk')
     elif not p['backup.place']: bad.append('backup.place is empty')
     if (util.age(p.q('alive')) or 1e9) > 1200: bad.append('the loop is not running: agraph start')

@@ -26,7 +26,7 @@ def main(a):
         t = util.read(os.path.join(T, NAME)).replace('{{programs}}', ', '.join(map(toml, progs))).replace('{{name}}', toml(name)).replace('{{kind}}', toml(kind)).replace('{{session}}', toml(session or '.'))
         for x in papers:
             k, _, r = x.partition(':'); title, _, subject = r.partition(':'); d = re.sub(r'[^a-z0-9]+', '', k.lower())
-            t += f'\n[[paper]]\nkey = {toml(k)}\ntitle = {toml(title or k)}\nsubject = {toml(subject)}\ndraft = "{d}/main.pdf"\npage = "pages/{d}/index.html"\n'
+            t += f'\n[[paper]]\nkey = {toml(k)}\ntitle = {toml(title or k)}\nsubject = {toml(subject)}\ndraft = "{d}/main.pdf"   # its .tex file stands beside it\n# overleaf = "https://git.overleaf.com/<project id>"   # docs/DRAFTS.md; never with a password or token\n'
         if os.path.exists(os.path.join(root, 'AGENTS.md')): t = t.replace('[context]\n', '[files]\nrules = "agents/RULES.md"   # there was an AGENTS.md already\n\n[context]\n')
         util.write(f, t); made.append(NAME)
     p = Project(root)

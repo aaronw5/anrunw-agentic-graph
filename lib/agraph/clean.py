@@ -1,5 +1,6 @@
 """Takes personal data out of everything that goes on a web page: home and other local folders, user name, e-mail, the words of [private] in agraph.toml, prefix and random ending of cluster names.
-clean(p, x)  text, list or dict          bad(p, text)  what is left; a page is written only if that is nothing"""
+clean(p, x)  text, list or dict          bad(p, text)  what is left; a page is written only if that is nothing
+paper(p, text)  the same for the text of a paper: names count only as whole words, and what private.allowed names may stand there (the address of an author)"""
 import getpass, os, re
 from . import util
 from .secrets import SECRET
@@ -32,3 +33,10 @@ def clean(p, x):
 def bad(p, t):
     out = {m[0] for r in (words(p), re.compile(r'/Users/\w+|/home/\w+|/private/\w+'), MAIL) for m in r.finditer(t)}; b = t.encode(errors='replace')
     return ['possible ' + n for n, r in SECRET if r.search(b)] + sorted(out)
+
+
+def paper(p, t):
+    k = (p.root, 'paper')
+    if k not in _words: _words[k] = re.compile(r'(?<![^\W\d_])(?:' + words(p).pattern + r')(?![^\W\d_])', re.I)
+    ok = {x.lower() for x in p['private.allowed']}; out = {m[0].rstrip('.') for r in (_words[k], re.compile(r'/Users/\w+|/home/\w+|/private/\w+|claude\.ai/\w+/\w+|session_\w{10,}'), MAIL) for m in r.finditer(t)}
+    return ['possible ' + n for n, r in SECRET if r.search(t.encode(errors='replace'))] + sorted(x for x in out if x.lower() not in ok)
