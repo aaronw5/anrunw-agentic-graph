@@ -47,6 +47,7 @@ def turn(p):
     ready = sorted(ready.values(), key=lambda x: (x['file'][0], since[x['name']])); util.write(p.q('ready.txt'), ''.join(x['name'] + '\n' for x in ready))
     if p['jobs.kind'] == 'none' and not p['jobs.launcher']: return
     for x in ready:
+        if p.paused(): break          # the user may have paused since this turn began
         rc, text = jobs.submit(p, x)
         if rc == 'later': break
         s[x['name']] = 'submitted' if rc == 'ok' else 'refused'; util.save(p.q('state.json'), s); log(p, ('submitted ' if rc == 'ok' else 'REFUSED ') + x['name'] + ('' if rc == 'ok' else ': ' + re.sub(r'\s+', ' ', text)[-130:]))

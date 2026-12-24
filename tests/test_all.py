@@ -170,6 +170,11 @@ class Loop(Base):
         x.agraph('resume', ok=0); self.assertIn("user's switch", m.communicate(timeout=20)[0]); self.until(lambda: self.state('new-1') == 'ok'); self.assertIn('hello', x.read('queue/logs/new-1.log')); self.assertNotIn('error', x.read('queue/log.txt')); x.agraph('end', ok=0); self.assertIn('was not running', x.agraph('end'))
     def test_loads_itself_again(self):
         x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[checks]\nturn_seconds = 3\n\n[context]')); x.agraph('start', ok=0); self.addCleanup(x.agraph, 'end'); time.sleep(2); t = x.read('agraph.toml'); x.write('agraph.toml', t.replace('share = 60', 'share = 55')); self.until(lambda: 'loaded again' in x.read('queue/log.txt')); x.write('agraph.toml', t + '\n[[[ broken'); self.until(lambda: 'old ones go on' in x.read('queue/log.txt')); x.write('agraph.toml', t); self.assertIn('loop running', x.agraph('status'))
+    def test_pause_in_the_middle_of_a_turn(self):
+        x, p = self.project(); real = agents.look
+        def look(*a): r = real(*a); x.agraph('pause', ok=0); return r          # the user pauses while the loop looks at the agents
+        with mock.patch.object(agents, 'look', look): loop.turn(p, time.time(), print)
+        self.assertIsNone(self.state('rest-long-1')); x.agraph('resume', ok=0); loop.turn(p, time.time(), print); self.assertEqual(self.state('rest-long-1'), 'submitted')
     def test_no_jobs_at_all(self):
         x, p = self.project('none'); loop.main(p, once=True); self.assertNotIn('error', x.read('queue/log.txt')); self.assertIn('<html', x.read('pages/agents/index.html')); x.write('queue/1_a.txt', 'job a : true\n'); self.has(loop.collect(p), 'NOJOBS'); jobqueue.turn(p); self.assertIsNone(self.state('a'))
     def test_two_projects_side_by_side(self):

@@ -78,7 +78,7 @@ def turn(p, last, say):
         draw(p, say); return 0
     if time.time() - last >= p['checks.every_minutes'] * 60 - 5: alerts.update(p, collect(p)); last = time.time()
     else: D, _ = agents.look(p); alerts.quickly(p, {} if D['limit'] else handover.alerts(p, D, time.time()))          # the end of an agent is said within one turn
-    if p['programs.notify_by_loop']: after_limit(p, say); wait.serve(p, util.load(p.q('agents.json'), {}), say)
+    if p['programs.notify_by_loop'] and not p.paused(): after_limit(p, say); wait.serve(p, util.load(p.q('agents.json'), {}), say)
     jobqueue.turn(p); draw(p, say); return last
 
 
