@@ -4,7 +4,7 @@ The page holds all data, so that it opens from the disk; beside it lie the same 
 Files that match files.closed are not opened. Nothing is measured or judged here: the page shows what the agents wrote."""
 import fnmatch, glob, hashlib, json, os, re, struct
 from . import clean, util, web
-from .config import REPO
+from .config import REPO, SeveralRows
 ONE = ('title', 'paper', 'order', 'question', 'why', 'experiment', 'result', 'conclusion', 'table', 'plans', 'jobs', 'agent'); MANY = ('held', 'failed', 'note', 'limits', 'predicts', 'figure', 'row')
 PICTURES = ('.png', '.jpg', '.jpeg', '.svg')
 
@@ -96,7 +96,9 @@ def entry(p, s, key, Q, running):
         g, _, cap = (x.strip() for x in g.partition('|')); f, why = picture(p, s, g)
         if why: continue
         a, b = os.path.splitext(os.path.basename(f)); n = f"figures/{s['name']}-{short(a)}{b.lower()}"; pics[n] = f; figs.append(dict(file=n, caption=cap, size=size(f)))
-    row = p.named(d['agent']) if d.get('agent') else None; other = [x['title'] for x in p.papers if x['key'] in s['on'] and x['key'] != key]
+    try: row = p.named(d['agent']) if d.get('agent') else None
+    except SeveralRows: row = next((r for r in p.table() if r['short'].lower() == d['agent'].lower() and r['paper'] == key), None)          # the one of this paper
+    other = [x['title'] for x in p.papers if x['key'] in s['on'] and x['key'] != key]
     st = ('scored' if words else 'result') if s['result'] else 'running' if 'running' in now else 'queued' if 'in the queue' in now else 'unscored' if 'finished' in now else 'failed' if 'failed' in now else 'planned'
     nr = re.search(r'\d+(\.\d+)?', d.get('order', '')); part = lambda k: d.get(f'{k}_{key.lower()}') or d.get(k, '')
     return dict(title=d['title'], order=float(nr[0]) if nr else 999, question=d.get('question', ''), why=part('why'), experiment=d.get('experiment', ''), result=d.get('result', '') if words else '', conclusion=part('conclusion') if words else '', state=st,

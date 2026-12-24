@@ -44,6 +44,14 @@ class SetUp(Base):
         r = subprocess.run([sys.executable, R + '/agraph', 'init', x.root, '--no-hooks'], stdin=subprocess.DEVNULL, capture_output=True, text=True); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn('nothing, all was there', r.stdout); self.assertEqual(before, [x.read(f) for f in F])
     def test_check_names_what_is_missing(self):
         x, p = self.project(); t = x.agraph('check'); self.assertIn('hooks missing', t); self.assertIn('loop is not running', t); os.rename(x.root + '/STATE.md', x.root + '/S'); self.assertIn('STATE.md is missing', x.agraph('check')); x.write('agraph.toml', x.read('agraph.toml') + '\n[wrong]\na = 1\n'); self.assertIn('unknown setting wrong', x.agraph('check'))
+    def test_short_name_of_two_agents_is_refused(self):
+        x, p = self.project(); before = x.read('agents/AGENT_TABLE.md')
+        for c in (('launch', 'Director'), ('prompt', 'director'), ('agent', 'remove', 'Director'), ('tell', 'Director', 'x', '--from', 'main')): t = x.agraph(*c, ok=1); self.assertIn('"Director (P1)", "Director (P2)"', t); self.assertNotIn('Traceback', t)
+        self.assertEqual(x.read('agents/AGENT_TABLE.md'), before); self.assertIn('director_p2.md', x.agraph('prompt', 'Director (P2)', ok=0)); self.assertIn('Resting', x.agraph('prompt', 'Resting time', ok=0))
+        f = 'experiments/plans/PLAN_oven.study.md'; x.write(f, x.read(f).replace('agent: Oven heat', 'agent: Director')); x.agraph('draw', ok=0); self.assertIn('"agent": ["Director (P2)"', x.read('pages/experiments-p2/data/study/plan-oven.json'))
+    def test_help_and_roles_read_well(self):
+        x, p = self.project(); self.assertIn('--anyway', x.agraph('help')); self.assertIn('--anyway', x.agraph('launch', ok=1))
+        for a in ('files', 'claude_code', 'codex'): x.write('agraph.toml', x.read('agraph.toml').replace('use = ["claude_code"]', 'use = ["claude_code", "codex", "files"]')); t = x.agraph('role', 'main', '--program', a, ok=0); self.assertRegex(t, r'\. Jobs went on meanwhile'); self.assertNotIn('..', t.replace('...', ''))
     def test_every_role_can_be_read(self):
         x, p = self.project()
         for r in sorted(os.listdir(R + '/roles')): t = x.agraph('role', r[:-3], 'P1', ok=0); self.assertNotIn('{{', t); self.assertIn(x.root, t)
@@ -110,7 +118,7 @@ class Alerts(Base):
         with mock.patch.object(jobs, 'look', lambda p: (ok, ['x'])): self.hasnot(self.check(), 'IDLE')
         self.assertIn('SOLVED IDLE', self.x.read('queue/log.txt'))
     def test_page(self):
-        self.check(); self.x.agraph('draw'); f = self.p.q('page_agents.json'); self.assertIn('behind', util.load(f, {})); self.hasnot(self.check(), 'PAGE'); self.has(self.check(when(20)), 'PAGE agents'); self.x.agraph('uploaded', 'agents', 'v1', ok=0); self.hasnot(self.check(when(20)), 'PAGE agents'); self.check(); self.x.agraph('draw'); self.assertNotIn('behind', util.load(f, {}))
+        self.check(); self.x.agraph('draw'); f = self.p.q('page_agents.json'); self.assertIn('behind', util.load(f, {})); self.hasnot(self.check(), 'PAGE'); self.has(self.check(when(20)), 'PAGE agents'); web.tell(self.p, 'agents'); self.x.agraph('uploaded', 'agents', 'v1', ok=0); self.hasnot(self.check(when(20)), 'PAGE agents'); self.check(); self.x.agraph('draw'); self.assertNotIn('behind', util.load(f, {}))
     def test_refused_page(self):
         x = self.x; x.agraph('draw'); old = x.read('pages/agents/index.html'); g = x.read('agents/oven.md'); x.write('agents/oven.md', g.replace('None yet', 'token gh' + 'p_' + 'a' * 36)); x.agraph('draw'); self.assertEqual(old, x.read('pages/agents/index.html')); self.has(self.check(), 'REFUSED agents'); x.write('agents/oven.md', g); x.agraph('draw'); self.hasnot(self.check(), 'REFUSED')
     def test_main_not_waiting(self): self.W[0].kill(); self.W[0].wait(); self.touch('queue/waits/main.json', 9); self.has(self.check(), 'NOT_WAITING main'); self.wait('main'); time.sleep(1); self.hasnot(self.check(), 'NOT_WAITING')
@@ -183,7 +191,7 @@ class Jobs(Base):
         """Without a label the jobs of other people would be taken for ours."""
         x, p = self.project('kubernetes'); calls = os.path.join(nothing_real.BIN, 'calls'); before = util.read(calls); x.write('queue/1_c.txt', 'job c1 : true\n'); x.agraph('check'); x.agraph('checks'); jobqueue.turn(p); jobs.look(p); x.agraph('shell', 'start', 'a'); self.assertEqual(util.read(calls), before)
         t = x.read('agraph.toml')
-        for lack in ('namespace', 'prefix', 'label'): x.write('agraph.toml', t + '\n[jobs.kubernetes]\n' + ''.join(f'{k} = "{v}"\n' for k, v in (('namespace', 'kitchen'), ('prefix', 'bread-'), ('label', 'study=bread')) if k != lack)); q = Project(x.root); self.assertEqual(jobs.incomplete(q), ['jobs.kubernetes.' + lack]); self.assertIn('nothing was sent', jobs.kube(q, 'get', 'pods')[2]); self.assertIn(lack + ' is missing', x.agraph('check'))
+        for lack in ('namespace', 'prefix', 'label'): x.write('agraph.toml', t + '\n[jobs.kubernetes]\n' + ''.join(f'{k} = "{v}"\n' for k, v in (('namespace', 'kitchen'), ('prefix', 'bread-'), ('label', 'study=bread')) if k != lack)); q = Project(x.root); self.assertEqual(jobs.incomplete(q), ['jobs.kubernetes.' + lack]); self.assertIn('nothing was sent', jobs.kube(q, 'get', 'pods')[2]); t2 = x.agraph('check'); self.assertIn(lack + ' is missing', t2); self.assertEqual(t2.count('jobs.kubernetes.' + lack), 1)
         self.assertEqual(util.read(calls), before)
     def test_backup_through_the_cluster_asks_first(self):
         x, p = self.cluster(); x.write('agraph.toml', x.read('agraph.toml').replace('kind = "none"                 # "folder"', 'kind = "kubernetes" #').replace('place = ""', 'place = "/copy"')); old = time.time() - 100; os.utime(x.root + '/STATE.md', (old, old)); x.agraph('save'); end = time.time() + 20; t = x.agraph('backup')

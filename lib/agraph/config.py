@@ -24,6 +24,9 @@ def find(start=None):
         d = os.path.dirname(d)
 
 
+class SeveralRows(ValueError): pass          # a short name that fits several rows of the table
+
+
 class Project:
     def __init__(self, root):
         self.root = os.path.realpath(root); self.unknown = []
@@ -70,8 +73,12 @@ class Project:
     def top(self, r): return self.kind(r) in ('operations', 'director', 'lead')          # started by the main session itself
 
     def named(self, name):
-        """A row by its name (with or without the key of the paper), id or notes file"""
-        T = self.table(); n = name.lower(); return next((r for r in T if n in (r['name'].lower(), r['id'].lower(), r['file'].lower())), None) or next((r for r in T if n in (r['short'].lower(), re.sub(r' \([^()]*\)$', '', r['name'].lower()))), None)
+        """A row by its name (with or without the key of the paper), id or notes file; a name without the key must fit one row only"""
+        T = self.table(); n = name.lower(); full = next((r for r in T if n in (r['name'].lower(), r['id'].lower(), r['file'].lower())), None)
+        if full: return full
+        L = [r for r in T if n in (r['short'].lower(), re.sub(r' \([^()]*\)$', '', r['name'].lower()))]
+        if len(L) > 1: raise SeveralRows(f'"{name}" fits several agents; nothing was done. Give the whole name: ' + ', '.join(f'"{r["name"]}"' for r in L))
+        return L[0] if L else None
 
 
 def project(start=None):

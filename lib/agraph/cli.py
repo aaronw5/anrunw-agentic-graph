@@ -12,7 +12,7 @@ Agents
   reload                      the notes file of the main session and what is open; read it after the conversation was shortened
   agent add "Name (P1)" [<id>] --plain "for the user" --does "details" [--role R] [--then "what follows"] [--file agents/x.md]
   agent replace "Name" <new id>       agent remove "Name"
-  launch "Name" [--program X]         start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how
+  launch "Name" [--program X] [--anyway]      start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how; --anyway: although the old one still looks alive
   prompt "Name"               only the text an agent of this row is started with
   role <role> [paper key]     what somebody in this role does: main, director, lead, operations, page, science, writer, style_editor, reviewer, internal_reviewer, proposals
   tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
@@ -38,7 +38,7 @@ Everywhere: --project <folder>, otherwise the project of the current folder. Set
 import os, re, subprocess, sys, time
 from . import util
 from . import adapters
-from .config import REPO, project
+from .config import REPO, SeveralRows, project
 
 
 def option(a, name, many=False):
@@ -177,12 +177,17 @@ def role(p, a):
 def filled(p, text, paper=None, a=None):
     """{{...}} in roles and templates; {{how.start}} and the like say how the program of the reader does it"""
     a = a or adapters.mine(p)
-    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, **{f'how.{k}': a.word(k) for k in adapters.WORDS}, 'program': a.title, 'project': p['project.name'], 'root': p.root, 'share': p['context.share'], 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
+    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, **{f'how.{k}': a.word(k).rstrip('.') + '.' for k in adapters.WORDS}, 'program': a.title, 'project': p['project.name'], 'root': p.root, 'share': p['context.share'], 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
          'paper': paper['title'] if paper else 'your paper', 'key': paper['key'] if paper else 'KEY', 'papers': '; '.join(f"{x['key']}: {x['title']}" + (f" ({x['subject']})" if x['subject'] else '') for x in p.papers) or 'none', 'draft': (paper or {}).get('draft') or 'the draft'}
     return re.sub(r'\{\{([\w.]+)\}\}', lambda m: str(v.get(m[1], m[0])), text)
 
 
 def main(a):
+    try: return command(a)
+    except SeveralRows as e: print(e); return 1
+
+
+def command(a):
     a = list(a); where = option(a, '--project'); c = a.pop(0) if a else 'help'
     if c in ('help', '-h', '--help'): print(__doc__); return 0
     if c == 'init':
@@ -221,7 +226,7 @@ def main(a):
         if c == 'programs': return say(table.programs(p))
         if c == 'report': ctx = option(a, '--context'); until = option(a, '--until'); return say(table.report(p, a[0] if len(a) > 1 else None, a[-1] if a else None, ctx, until))
         prog = option(a, '--program'); anyway = flag(a, '--anyway')
-        if len(a) != 1: print(f'usage: agraph {c} "<name>" [--program X]'); return 1
+        if len(a) != 1: print(f'usage: agraph {c} "<name>" [--program X]' + (' [--anyway]' if c == 'launch' else '')); return 1
         return say(table.launch(p, a[0], prog, anyway) if c == 'launch' else table.prompt(p, a[0], prog))
     if c == 'tell': return say(tell(p, a))
     if c == 'inbox':

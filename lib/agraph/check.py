@@ -32,9 +32,8 @@ def main(p):
     if p['jobs.kind'] not in ('none', 'local', 'kubernetes'): bad.append('jobs.kind must be none, local or kubernetes')
     if p['jobs.kind'] == 'kubernetes':
         need(shutil.which(k['kubectl']), f"command {k['kubectl']} is missing")
-        for x in jobs.incomplete(p): bad.append(f'{x} is missing: until it is there, nothing is sent to the cluster')
-        need('=' in k['label'], 'jobs.kubernetes.label must have the form key=value: it tells the jobs of this project from all others')
-        need(k['prefix'], 'jobs.kubernetes.prefix is empty: the names of the jobs should begin with something that belongs to this project')
+        why = dict(prefix=' (the start of the name of every job of this project)', label=' (key=value, on every job of this project)')
+        for x in jobs.incomplete(p): n = x.split('.')[-1]; bad.append(f"{x} is {'wrong' if k[n] else 'missing'}{why.get(n, '')}: until it is right, nothing is sent to the cluster")
         for f in ('manifest', 'shell_manifest'): need(os.path.exists(p.at(k[f])), f'{k[f]} is missing (templates/cluster of this repository)')
         if not jobs.incomplete(p) and shutil.which(k['kubectl']) and jobs.cluster(p) is None: bad.append('the cluster does not answer: ' + jobs.kube(p, 'get', 'jobs', '-l', k['label'])[2].strip()[-150:])
         if not k['helper']: note.append('no helper pod: how a job ended is known only while the cluster keeps it (ttlSecondsAfterFinished)')
