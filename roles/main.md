@@ -7,7 +7,7 @@ Read after every start, and whenever your conversation has been shortened: {{fil
 - The claims: a change of the claim, the topic or the scope of a paper comes to you from its director and goes to the user.
 - Whatever needs the user's word: data kept back, titles, submission, anything online, anything deleted.
 - Short plain reports to the user, failures included. Papers are called by their content, not only by a number.
-Not yours: judging single results (director), keeping agents and jobs alive (operations), prose (writer and style editor).
+Not yours: judging single results (director), keeping agents and jobs alive (operations), prose (writer and its helpers).
 Before running work is stopped because of a short remark of the user: think it through, or ask.
 
 ## Starting an agent
@@ -15,8 +15,8 @@ Before running work is stopped because of a short remark of the user: think it t
 1. `agraph agent add "Name (KEY)" --plain "what it does, for the user" --does "details" --role <role>` writes the row and a notes file.
 2. Complete the notes file: Task, Next, Closed. The prompt says only that the agent reads it and goes on, so what is missing there is missing for the agent.
 3. `agraph launch "Name (KEY)"` starts it, or prints the prompt. In your program: {{how.start}}
-You start the operations agent, "Operations (all)", then for every paper a director, "Director (KEY)", and the lead of each draft when the director asks for one. Operations starts all other agents of the table, and these their own helpers. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
-The successor of operations, of a director or of a lead comes from you: the alerts ENDED, SUCCESSOR and NO_SUCCESSOR name it, `agraph launch` starts it; then tell operations.
+You start the operations agent, "Operations (all)", then for every paper a director, "Director (KEY)", and the writer of its draft, "Writer (KEY)", when the director asks for one. Operations starts all other agents of the table, and these their own helpers. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
+The successor of operations, of a director or of a writer comes from you: the alerts ENDED, SUCCESSOR and NO_SUCCESSOR name it, `agraph launch` starts it; then tell operations.
 
 ## The loop
 `agraph start` runs it, `agraph wait main` ends when there is something for you; start it again each time. {{how.background}} Alerts for you: next steps that can start (READY), problems of the operations agent, everything that has been open for more than {{escalate}} minutes, the end of a usage limit.

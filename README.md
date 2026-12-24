@@ -5,6 +5,22 @@ Each agent keeps a file from which a fresh agent can go on. When an agent has us
 
 It is meant for people who run agents for days on one project and want to see what they do. For a single agent and a short task it is too much.
 
+## Who does what
+Agents are roles, not separate programs. A small project needs only some of them.
+
+| Who | What it does | Who starts it | How long it stays | Where to see it |
+|---|---|---|---|---|
+| You | decide claims, scope and what is submitted | | | |
+| Main session | talks with you, directs the directors | you | the whole project; it is replaced when its context is full | your program; first box of the agents page |
+| Operations | keeps agents, jobs and notes going, solves alerts | main session | the whole project | agents page, left |
+| Director of a paper | judges the results, decides the claim and what is run and written | main session | as long as the paper | agents page, first box of the paper |
+| Writer of a paper | plans the draft, writes it with helpers, checks it, hands it to the director | main session, when the director asks | one draft or several; between two drafts its box stays and says what it waits for | agents page, "Writer of" and the title |
+| Science agents | one experiment each: plan, jobs, result, description | operations | until the result is described | agents page, under the director; page of experiments |
+| Page agent | uploads the pages when they have changed | operations | the whole project | agents page, "Other agents" |
+| Helpers | one task: text, figures, appendix or style of a draft, a check, a review | the agent that needs them | minutes to hours | agents page, under that agent while they work ("Helper: text"), afterwards in the list of every agent |
+
+An agent that was started by another agent may be missing in the list your own program shows. The agents page (`pages/agents/index.html`) shows all of them, also those that have finished.
+
 ## State
 As of 24 December 2026. All parts described here exist, but no real research project has been run with this version from beginning to end. Expect faults.
 

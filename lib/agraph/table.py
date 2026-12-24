@@ -27,7 +27,7 @@ def add(p, name, i=None, plain=None, does=None, then=None, file=None, role=None)
 
 
 def line(p, r):
-    L = util.read(p.file('table')).splitlines(); return L, next(k for k, l in enumerate(L) if re.match(rf"^\| *{re.escape(r['name'])} *\| *{re.escape(r['id'])} *\|", l))
+    L = util.read(p.file('table')).splitlines(); return L, next(k for k, l in enumerate(L) if re.match(rf"^\| *{re.escape(r['row'])} *\| *{re.escape(r['id'])} *\|", l))
 
 
 def replace(p, name, i):
@@ -70,7 +70,7 @@ def launch(p, name, prog=None, anyway=False):
         if j != i: replace(p, r['name'], j)
         util.append(p.q('log.txt'), f"{util.utc()} started {r['name']} {j} with {a.title}\n"); return 0, f"{r['name']} is now {j}: {how}"
     if a is F:
-        j = F.new(r['name']); F.report(j, name=r['name'], parent=adapters.me(p) or 'main', order=text[:1500])
+        j = F.new(r['row']); F.report(j, name=r['name'], parent=adapters.me(p) or 'main', order=text[:1500])
         if j != i: replace(p, r['name'], j)
         then = f'Its id {j} stands in the table already.'
     else: then = f"Afterwards enter its id: agraph agent replace \"{r['name']}\" <new id>"

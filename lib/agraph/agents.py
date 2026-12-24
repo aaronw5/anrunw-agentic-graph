@@ -81,7 +81,7 @@ def seen(p, now=None):
     elif util.read(p.q('LIMIT')): util.write(p.q('LIMIT'), '')
     util.save(p.q('agents.json'), D); handover.notice(p, D, now)
     L = [f"{util.utc(now)} {len(table)} agents, {sum((x['context'] or 0) > share for x in rows if x['name'])} above {share} %, {sum(o[0] in BAD for o in out)} to look at, {len(orphans)} left-over loops"]
-    L += [f'{o[0]:8s} {o[1]:22s} {o[2]} {o[3]}' for o in sorted(out, key=lambda o: ORDER.index(o[0]))]
+    wide = max([22] + [len(o[1]) for o in out]); L += [f'{o[0]:8s} {o[1]:{wide}s} {o[2]} {o[3]}' for o in sorted(out, key=lambda o: ORDER.index(o[0]))]
     L += [f"MAIN     main session: {'FULL ' if (m['context'] or 0) > share else ''}context {percent(m['context'])}" + (' LIMIT' if m['state'] == 'LIMIT' else '')]
     return D, L
 

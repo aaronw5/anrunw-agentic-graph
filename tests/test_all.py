@@ -5,7 +5,7 @@ from unittest import mock
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; sys.path[:0] = [os.path.join(R, 'tests'), os.path.join(R, 'example'), os.path.join(R, 'lib')]
 import nothing_real
 import project as E
-from agraph import adapters, agents, alerts, clean, agent_list, handover, jobqueue, jobs, loop, steps, studies, util, wait, web
+from agraph import adapters, agents, alerts, clean, agent_list, graph, handover, jobqueue, jobs, loop, steps, studies, util, wait, web
 from agraph.adapters import claude_code
 from agraph.config import Project
 OPEN = []
@@ -52,6 +52,14 @@ class SetUp(Base):
     def test_help_and_roles_read_well(self):
         x, p = self.project(); self.assertIn('--anyway', x.agraph('help')); self.assertIn('--anyway', x.agraph('launch', ok=1))
         for a in ('files', 'claude_code', 'codex'): x.write('agraph.toml', x.read('agraph.toml').replace('use = ["claude_code"]', 'use = ["claude_code", "codex", "files"]')); t = x.agraph('role', 'main', '--program', a, ok=0); self.assertRegex(t, r'\. Jobs went on meanwhile'); self.assertNotIn('..', t.replace('...', ''))
+    def test_writer_under_its_old_and_new_name(self):
+        x, p = self.project(); T = x.read('agents/AGENT_TABLE.md'); self.assertIn('| Writer (P1) |', T); names = ('Writer (P1)', 'writer', 'Writer of Rising of dough', 'Writer of Rising of dough (P1)', 'Lead (P1)', 'lead')
+        for row in ('Writer (P1)', 'Lead (P1)'):
+            x.write('agents/AGENT_TABLE.md', T.replace('| Writer (P1) |', f'| {row} |')); r = p.named(row); self.assertEqual((r['name'], r['row'], p.kind(r), p.top(r)), ('Writer of Rising of dough (P1)', row, 'writer', True)); self.assertTrue(all(p.named(n)['id'] == E.WRITER for n in names))
+            self.assertIn('Writer of Rising of dough (P1)', x.agraph('status', ok=0)); x.agraph('agent', 'replace', names[2], E.aid(90), ok=0); self.assertIn(f'| {row} | {E.aid(90)} |', x.read('agents/AGENT_TABLE.md')); x.agraph('agent', 'remove', 'Lead (P1)', ok=0); self.assertNotIn('riter (P1) |', x.read('agents/AGENT_TABLE.md'))
+        x.write('agents/AGENT_TABLE.md', T + f'| Lead (P2) | {E.aid(91)} | a | b | agents/l.md | |\n| Writer (P2) | {E.aid(92)} | a | b | agents/w.md | |\n| Writer of the appendix (P1) | {E.aid(93)} | a | b | agents/a.md | |\n'); K = {r['id']: p.kind(r) for r in p.table()}; self.assertEqual((K[E.aid(91)], K[E.aid(92)], K[E.aid(93)], K[E.WRITER]), ('writer', '', '', 'writer'))
+        self.assertEqual(p.named('Writer (P2)')['id'], E.aid(92)); self.assertEqual(x.agraph('role', 'lead', 'P1', ok=0), x.agraph('role', 'writer', 'P1', ok=0)); self.assertIn('in charge of the draft', x.agraph('role', 'writer', 'P1')); self.assertIn('Helper of the writer', x.agraph('role', 'writing_helper', 'P1'))
+        x.write('agents/roles/lead.md', 'Own words.'); self.assertIn('Own words.', x.agraph('role', 'writer', 'P1'))
     def test_every_role_can_be_read(self):
         x, p = self.project()
         for r in sorted(os.listdir(R + '/roles')): t = x.agraph('role', r[:-3], 'P1', ok=0); self.assertNotIn('{{', t); self.assertIn(x.root, t)
@@ -272,7 +280,11 @@ class Pages(Base):
         web.tell(p, n); x.write(w, x.read(w).replace('All loaves', 'Both loaves')); x.agraph('draw'); x.agraph('uploaded', n, 'v2', ok=0); x.agraph('draw'); self.assertEqual(F(), at('data/info.json', 'data/study/rest-short.json'))          # changed while it was being uploaded
     def data(self): return json.loads(re.search(r'<script type="application/json" id="d">(.*?)</script>', self.x.read('pages/agents/index.html'), re.S)[1])
     def test_agents_page(self):
-        x, p = self.project(); agents.look(p); x.agraph('draw'); D = self.data(); A = {a['id']: a for a in D['agents']}; self.assertEqual((A[E.WRITER]['boss'], A[E.LEAD]['boss'], A[E.DIR1]['boss']), (E.LEAD, E.DIR1, 'main')); self.assertEqual(A[E.PROOF]['before'], [E.OLD]); self.assertNotIn('kept back', json.dumps(D)); self.assertEqual([r['at'] for r in D['rounds']], [['writer'], ['director']])
+        x, p = self.project(); agents.look(p); x.agraph('draw'); D = self.data(); A = {a['id']: a for a in D['agents']}; self.assertEqual((A[E.HELPER]['boss'], A[E.WRITER]['boss'], A[E.DIR1]['boss']), (E.WRITER, E.DIR1, 'main')); self.assertEqual(A[E.PROOF]['before'], [E.OLD]); self.assertNotIn('kept back', json.dumps(D)); self.assertEqual([r['at'] for r in D['rounds']], [['writer'], ['director']])
+    def test_writer_is_always_shown(self):
+        x, p = self.project(); agents.look(p); x.agraph('draw'); A = {a['name']: a for a in self.data()['agents']}; w = A['Writer of Rising of dough']; self.assertEqual((w['id'], w['waits'], A['Helper: text']['boss']), (E.WRITER, 'Waits for its helpers: text.', E.WRITER)); self.assertIn('writes it with helpers', w['plain'])
+        c = A['Writer of Crust']; self.assertEqual(c['state'], 'NOBODY'); self.assertIn('Waits for the director', c['waits']); S = json.loads(x.read('agents/pipeline.json')); S.append(dict(step='CRUST-DRAFT', needs=['experiments/results/oven/SUMMARY.md'], done='agents/done/x', say='Crust: a writer can begin')); x.write('agents/pipeline.json', json.dumps(S)); x.agraph('draw'); A = {a['name']: a for a in self.data()['agents']}; self.assertIn('Waits for experiments/results/oven/SUMMARY.md.', A['Writer of Crust']['waits'])
+        for name, shown in (('Figures of draft 2', 'Helper: figures'), ('Appendix', 'Helper: appendix'), ('Style of draft 2', 'Helper: style'), ('Section on results', 'Helper: text'), ('Check of numbers', 'Check of numbers'), ('External review', 'External review')): self.assertEqual(graph.helper(name), shown)
     def test_no_personal_data(self):
         x, p = self.project(); u = os.path.expanduser('~'); x.write('agents/oven.md', x.read('agents/oven.md').replace('None yet.', f'{u}/secret/place and somebody{chr(64)}mail.invalid and {x.root}/notes/a.md')); agents.look(p); x.agraph('draw'); h = x.read('pages/agents/index.html'); self.assertNotIn(u, h); self.assertNotIn('mail.invalid', h); self.assertIn('notes/a.md', h); self.assertEqual(clean.bad(p, h), [])
     def test_one_paper_three_papers_none(self):

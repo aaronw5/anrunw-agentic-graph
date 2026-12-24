@@ -3,7 +3,7 @@
   later   the agent is in the middle of something that cannot be interrupted, and says so
   ready   the agent has brought its notes file up to date and is at a good point; a successor can start
 The request disappears when the row in the table of agents has a new id.
-Alerts, all to the operations agent; to the main session only what it alone can do (start operations, a director or a lead):
+Alerts, all to the operations agent; to the main session only what it alone can do (start operations, a director or a writer):
   PREPARE    asked, but the agent has not seen the request yet
   LATE       asked more than checks.late_minutes ago, and the notes file was not touched since
   SUCCESSOR  ready: start the fresh agent

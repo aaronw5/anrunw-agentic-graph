@@ -4,6 +4,22 @@ This guide sets up an invented project about bread: how long should dough rest? 
 
 **What has been tried.** The commands were run on macOS with `--program files`, where agents say themselves what they do, and the agents' commands were typed by hand. No AI agent took part. For this guide only the setup was run for Claude Code and Codex CLI, so the steps that need a running session of either were not followed here. README, section "State", says what has been tried with real sessions and what has not.
 
+## Who does what
+| Who | What it does | Who starts it | How long it stays | Where to see it |
+|---|---|---|---|---|
+| You | decide claims, scope and what is submitted | | | |
+| Main session | talks with you, directs the directors | you | the whole project; it is replaced when its context is full | your program; first box of the agents page |
+| Operations | keeps agents, jobs and notes going, solves alerts | main session | the whole project | agents page, left |
+| Director of a paper | judges the results, decides the claim and what is run and written | main session | as long as the paper | agents page, first box of the paper |
+| Writer of a paper | plans the draft, writes it with helpers, checks it, hands it to the director | main session, when the director asks | one draft or several; between two drafts its box stays and says what it waits for | agents page, "Writer of" and the title |
+| Science agents | one experiment each: plan, jobs, result, description | operations | until the result is described | agents page, under the director; page of experiments |
+| Page agent | uploads the pages when they have changed | operations | the whole project | agents page, "Other agents" |
+| Helpers | one task: text, figures, appendix or style of a draft, a check, a review | the agent that needs them | minutes to hours | agents page, under that agent while they work ("Helper: text"), afterwards in the list of every agent |
+
+An agent that was started by another agent may be missing in the list your own program shows. The agents page (`pages/agents/index.html`) shows all of them, also those that have finished.
+
+The text of a role: `./agraph role writer P1`; for a helper of the writer: `./agraph role writing_helper P1`. In older projects the writer is called "Lead (P1)" in the table of agents. That name goes on working, in the table and in commands.
+
 ## 1. What you need
 - Python 3.11 or newer, and git with your name and address set (`git config user.name`, `user.email`).
 - macOS. Linux should work and has not been tried.
@@ -182,7 +198,7 @@ Open `~/bread/pages/agents/index.html` in a browser. The loop rewrites it; reloa
 
 - Each agent under its paper: what it does, its state, how full its context is, its jobs.
 - You, the main session, the loop's own tasks and who notifies whom. A click opens the details, such as the latest alerts.
-- "The round of a paper": where each paper stands between director, writer, checks and reviews.
+- "The round of a paper": where each paper stands between director, writer, checks and reviews. "All agents" always has a box for the writer of each paper; while no draft is being written it says what the writer waits for.
 - The handovers so far, and every agent from start to finish.
 
 `~/bread/pages/experiments-p1/index.html` is the page of experiments of paper P1, one page for each paper. It shows each result and each plan that has no result yet, with the words of its `.study.md` file: [Page of experiments](EXPERIMENTS.md).

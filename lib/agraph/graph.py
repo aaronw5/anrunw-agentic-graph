@@ -4,7 +4,12 @@ import glob, hashlib, json, os, re, time
 from . import clean, handover, util, web
 from .config import REPO
 from .agent_list import AgentList
-WR, CH, RV = r'\b(writ|draft|appendix|figures)', r'\b(check|style|internal)', r'\bexternal|review'          # helpers of a lead, told apart by their description
+WRITER = 'Plans the draft, writes it with helpers, checks it, and hands it to the director.'
+PARTS = (('reviews', r'\bexternal|review(?!.*\bcheck)'), ('checks', r'\b(check|internal)'), ('style', r'\b(style|prose|wording)'), ('figures', r'\b(figure|plot)s?\b'), ('appendix', r'\bappendix|\btables?\b'), ('text', r'\b(text|writ|draft|section)'))          # helpers of a writer, told apart by their description
+
+
+def part(name): return next((k for k, r in PARTS if re.search(r, name, re.I)), '')
+def helper(name): k = part(name); return f'Helper: {k}' if k in ('text', 'figures', 'appendix', 'style') else name
 ENDED = {'waiting': 'queued', 'ok': 'ended', 'failed': 'failed', 'refused': 'refused', 'settled': 'failed'}
 
 
@@ -21,6 +26,15 @@ def each(s): return f'every {round(s)} seconds' if s < 60 else f'every {round(s 
 def first(order):          # first sentence of the order an agent was given: "You write ..." -> "Writes ..."
     t = re.split(r'(?<=[.?!:])\s', order)[0].rstrip(':') if order else ''; t = re.sub(r'^You are (an?|the) ', lambda m: m[1].capitalize() + ' ', t)
     return re.sub(r'^You (?!are|will|can|must|may|have|only|do|should)(\w+)(?= )', lambda m: (m[1] if m[1].endswith('s') else m[1] + 's').capitalize(), t)[:220]
+
+
+def idle(p, x, a, helpers, steps):
+    """What the writer of a paper waits for, in words; '' while it works"""
+    if a['state'] in ('WORKS', 'LIMIT', 'STOPPED', 'STALLED', 'JOBS_ENDED'): return ''
+    if a['state'] == 'WAITS':
+        L = ['its helpers: ' + ', '.join(part(h['name']) or h['name'] for h in helpers)] * bool(helpers) + ['jobs: ' + ', '.join(j['name'] for j in a['jobs'])] * bool(a['jobs']); return 'Waits for ' + ' and '.join(L) + '.' if L else a['now'] or 'Waits for a message or a file.'
+    own = [s for s in steps if not glob.glob(p.at(s['done'])) and re.search(rf"(?i)\b(writer|draft)\b", s['say']) and re.search(rf"(?i)(?<!\w)({re.escape(x['title'])}|{re.escape(x['key'])})(?!\w)", s['step'] + ' ' + s['say'])]; w = [n for s in own for n in s['needs'] if not glob.glob(p.at(n))]
+    return 'No draft is being written. ' + ('Waits for ' + ', '.join(w) + '.' if w else a['now'] if a['now'] and a['state'] == 'ENDED' else 'Waits for the director, who asks for a writer when the results for the next draft are there.')
 
 
 def loops(p, A, S, hist, paused):
@@ -46,7 +60,7 @@ def loops(p, A, S, hist, paused):
 
 def data(p):
     from .jobqueue import items
-    now = time.time(); S = AgentList(p); IDS = S.agents(); W = util.load(p.q('agents.json'), dict(agents=[], jobs={}, time=now, main={}, talk=[])); J = {j['name']: j for j in util.load(p.q('jobs.json'), [])}; rows = p.table(); state = {a['id']: a for a in W['agents']}; limit = p['context.share']
+    now = time.time(); S = AgentList(p); IDS = S.agents(); W = util.load(p.q('agents.json'), dict(agents=[], jobs={}, time=now, main={}, talk=[])); J = {j['name']: j for j in util.load(p.q('jobs.json'), [])}; rows = p.table(); state = {a['id']: a for a in W['agents']}; limit = p['context.share']; T = util.load(p.file('pipeline'), [])
     fact = lambda i: S.facts.get(i, {}); born = lambda i: fact(i).get('born') or S.seen(i)
     for n, s in W['jobs'].items():          # the look at the jobs is a few minutes older than the record of the queue
         if s == 'submitted' and n not in J: J[n] = dict(name=n, mark='new', age=None, gpu=0)
@@ -60,7 +74,7 @@ def data(p):
         hist['now'][r['name']] = i; text = util.read(p.at(r['file'])) if r['file'] else ''; ops = r['short'].lower().startswith('operations')
         mine = [n for l in a.get('loops', []) for n in l['jobs']] + [n for n in list(J) + [k for k, v in W['jobs'].items() if v == 'waiting'] if word(n, text) or r['file'] in home.get(Q.get(n, {}).get('file'), [])]
         jobs = [dict(name=n, mark=J[n]['mark'].split()[0], age=J[n]['age']) if n in J else dict(name=n, mark='queued', age=None) for n in dict.fromkeys(mine) if n in J or W['jobs'].get(n) == 'waiting']
-        A.append(dict(id=i, name=r['short'], plain=r['plain'], now=now_line(text), group='ops' if ops else r['paper'] or 'other', state=a.get('state', ''), context=a.get('context'), silent=a.get('silent'), summaries=a.get('summaries', 0), started=born(i), jobs=jobs, loops=a.get('loops', []), file=r['file'],
+        A.append(dict(id=i, name=r['short'], plain=r['plain'], now=now_line(text), group='ops' if ops else r['paper'] or 'other', writer=p.kind(r) == 'writer', state=a.get('state', ''), context=a.get('context'), silent=a.get('silent'), summaries=a.get('summaries', 0), started=born(i), jobs=jobs, loops=a.get('loops', []), file=r['file'],
             notes=[[h, section(text, h)] for h in ('Task', 'State', 'Next', 'Results') if section(text, h)], notes_time=os.path.getmtime(p.at(r['file'])) if text else None))          # Closed is never shown
     util.save(hf, hist); alive = [a for a in W['agents'] if a['id'] not in live and a['id'] in IDS]          # helpers, reviewers, one-time questions
     for a in list(alive):          # and whoever waits for one of them
@@ -82,6 +96,13 @@ def data(p):
         q = ids.get(a['parent']); d = director.get(a['group']); a['director'] = a['id'] == d
         if a['director']: a['name'] = 'Director of ' + keys[a['group']]['title']
         a['boss'] = 'main' if a['director'] or a['group'] == 'ops' else a['parent'] if q and q['group'] == a['group'] else d or ('main' if not q or q['group'] == 'ops' else a['parent'])
+    for x in p.papers:          # the box of the writer is always there, and says in words what it waits for
+        q = next((a for a in A if a.get('writer') and a['group'] == x['key']), None); d = director.get(x['key'])
+        if not q: q = dict(id=f"writer-of-{x['key'].lower()}", name=f"Writer of {x['title']}", plain='', now='', group=x['key'], writer=True, state='NOBODY', context=None, silent=None, summaries=0, started=None, jobs=[], loops=[], file='', notes=[], notes_time=None, parent='main', helper=False, director=False, boss=d or 'main'); A.append(q)
+        q['own'] = q['plain']; q['plain'] = WRITER; q['waits'] = idle(p, x, q, [a for a in A if a['parent'] == q['id'] and a is not q], T)
+    team = {a['id'] for a in A if a.get('writer')} | {h['old'] for h in hist['handovers'] if re.match(r'(Writer of|Lead$)', h['name'])}          # writers now and before
+    for a in A:
+        if a['helper'] and a['parent'] in team: a['part'] = part(a['name']); a['name'] = helper(a['name'])
     kept, before, later = {}, {}, {}          # who followed whom: agents that wrote the same notes file, in the order of their start, and the handovers of the table
     for i in IDS:
         k = fact(i).get('kept') or {}; k = {f: n for f, n in k.items() if os.path.basename(f) not in ('README.md', os.path.basename(p['files.table']), os.path.basename(p['files.decisions']), 'RULES.md')}; own = ids[i]['file'] if i in ids and ids[i]['file'] else max(k, key=k.get) if k else ''
@@ -98,7 +119,7 @@ def data(p):
     kids = {}
     for i in IDS: kids.setdefault(S.parent(i), []).append(i)
     named = {h['old']: h['name'] for h in hist['handovers']}
-    everyone = sorted((dict(id=i, name=ids[i]['name'] if i in ids else named.get(i) or S.told(i), start=round(born(i) or 0), end=None if i in ids else round(S.seen(i) or 0), about=first(fact(i).get('order', '')), parent=S.parent(i) if S.parent(i) in IDS else 'main', before=before.get(i), later=later.get(i), kids=sorted(kids.get(i, []), key=lambda k: born(k) or 0)) for i in IDS), key=lambda x: -x['start'])
+    everyone = sorted((dict(id=i, name=ids[i]['name'] if i in ids else named.get(i) or (helper(S.told(i)) if S.parent(i) in team else S.told(i)), start=round(born(i) or 0), end=None if i in ids else round(S.seen(i) or 0), about=first(fact(i).get('order', '')), parent=S.parent(i) if S.parent(i) in IDS else 'main', before=before.get(i), later=later.get(i), kids=sorted(kids.get(i, []), key=lambda k: born(k) or 0)) for i in IDS), key=lambda x: -x['start'])
     name = {'main': 'Main session', **{a['id']: a['name'] for a in A}}; talk = {frozenset(x) for x in W.get('talk', []) if x[0] in name and x[1] in name and x[0] != x[1]}
     for a in A:
         a['from'] = name[a['parent']]; a['talks'] = sorted((next(iter(t - {a['id']})) for t in talk if a['id'] in t), key=lambda k: name[k]); a['before'] = chain(a['id'])
@@ -110,10 +131,11 @@ def data(p):
     checks = dict(alerts=tail('alerts.txt', 20), main=tail('alerts_main.txt', 5), log=tail('log.txt', 12), loop=lines('steps.txt'), agents=[l for l in lines('agents.txt') if re.match(r'(LIMIT|STOPPED|STALLED|JOBS_ENDED|ENDED|ORPHAN)', l) or ' FULL ' in l], notes=lines('notes.txt'), jobs=[l for l in lines('jobs.txt') if re.match(r'(IDLE|QUIET)', l)], time=os.path.getmtime(p.q('notes.txt')) if os.path.exists(p.q('notes.txt')) else None)
     paused = p.paused().split(); rounds = []
     for x in p.papers:          # where each paper stands in its round, from the agents that are at work
-        M = [a for a in A if a['group'] == x['key']]; lead = [a for a in M if re.search(r'\blead\b', a['name'], re.I)]; who = dict(director=[a['id'] for a in M if a['director']], lead=[a['id'] for a in lead]); used = set(who['director'] + who['lead'])
-        for k, pat in (('reviews', RV), ('checks', CH), ('writer', WR)): who[k] = [a['id'] for a in M if a['id'] not in used and re.search(pat, a['name'], re.I)]; used |= set(who[k])
-        n = [int(v) for a in M for v in re.findall(r'\bdraft (\d+)', a['name'] + ' ' + a['plain'])]; at = [k for k in ('writer', 'checks', 'reviews') if who[k]]
-        rounds.append(dict(title=x['title'], at=at or (['lead'] if lead else ['director']), draft=max(n) if n else None, who=who, reviews=sorted(os.path.basename(f) for f in glob.glob(p.at(x['reviews']))) if x.get('reviews') else []))
+        M = [a for a in A if a['group'] == x['key']]; W_ = [a for a in M if a.get('writer')]; H = {a['id']: a.get('part') or part(a['name']) for a in M if a['helper']}; on = [a['id'] for a in W_ if a['state'] not in ('NOBODY', 'ENDED', 'UNKNOWN')]
+        does = dict(writer=[i for i, k in H.items() if k in ('text', 'figures', 'appendix')], checks=[i for i, k in H.items() if k in ('checks', 'style')], reviews=[i for i, k in H.items() if k == 'reviews'])
+        who = dict(does, director=[a['id'] for a in M if a['director']], writer=[a['id'] for a in W_] + does['writer'])
+        n = [int(v) for a in M for v in re.findall(r'\bdraft (\d+)', ' '.join((a['name'], S.told(a['id']) if a['helper'] else '', a['plain'], a.get('own', ''))))]; at = [k for k in ('writer', 'checks', 'reviews') if does[k]]
+        rounds.append(dict(title=x['title'], at=at or (['writer'] if on else ['director']), draft=max(n) if n else None, who=who, reviews=sorted(os.path.basename(f) for f in glob.glob(p.at(x['reviews']))) if x.get('reviews') else []))
     return dict(project=p['project.name'], papers=[[x['key'], x['title'] + (': ' + x['subject'] if x['subject'] else '')] for x in p.papers] + [['other', 'Other agents']], limit=limit, text=dict(you='Decide claims, scope and submission', main='Talks with you and directs the directors', note='Working notes. Numbers here can be early and not yet tested; tested results are on the experiments page.'),
         loops=loops(p, A, S, hist, paused), rounds=rounds, paused=dict(how=paused[0], since=util.seconds(paused[1])) if len(paused) > 1 else None, todo=section(util.read(p.file('main')), 'Waiting for the user'), links=links, time=now, main=dict(W.get('main', {}), talks=[k for k in name if k != 'main' and frozenset(('main', k)) in talk]), agents=A, jobs=jobs, usesjobs=p['jobs.kind'] != 'none' or bool(p['jobs.launcher']),
         checks=checks, experiments=[[f"Experiments, {x['title']}", web.link(p, web.experiments(x))] for x in p.papers] or [['Experiments', web.link(p, 'experiments')]], running=sum(j['mark'] not in ('WAITS', 'PAUSED') for j in J.values()), pending=sum(j['mark'] == 'WAITS' for j in J.values()), queued=sum(v == 'waiting' for v in W['jobs'].values()), handovers=hist['handovers'][::-1], all=everyone)

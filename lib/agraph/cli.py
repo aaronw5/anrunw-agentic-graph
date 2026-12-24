@@ -14,7 +14,7 @@ Agents
   agent replace "Name" <new id>       agent remove "Name"
   launch "Name" [--program X] [--anyway]      start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how; --anyway: although the old one still looks alive
   prompt "Name"               only the text an agent of this row is started with
-  role <role> [paper key]     what somebody in this role does: main, director, lead, operations, page, science, writer, style_editor, reviewer, internal_reviewer, proposals
+  role <role> [paper key]     what somebody in this role does: main, director, writer (in charge of a draft), writing_helper, operations, page, science, style_editor, reviewer, internal_reviewer, proposals
   tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
   report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program agraph cannot watch
   context ["Name"]            what has filled the context of an agent, as far as its program shows it
@@ -167,7 +167,8 @@ def hooked(p, a):
 
 def role(p, a):
     prog = option(a, '--program')
-    f = next((f for f in (p.folder('agents', 'roles', (a or [''])[0] + '.md'), os.path.join(REPO, 'roles', (a or [''])[0] + '.md')) if os.path.isfile(f)), None)
+    n = (a or [''])[0]; own = ['lead', 'writer'] if n in ('lead', 'writer') else [n]          # "lead": the name of the writer in older projects
+    f = next((f for f in [p.folder('agents', 'roles', x + '.md') for x in own] + [os.path.join(REPO, 'roles', own[-1] + '.md')] if os.path.isfile(f)), None)
     if not f: return 1, 'roles: ' + ', '.join(sorted(x[:-3] for x in os.listdir(os.path.join(REPO, 'roles')) if x.endswith('.md')))
     k = a[1].lower() if len(a) > 1 else ''; x = next((x for x in p.papers if x['key'].lower() == k), None)
     if k and not x: return 1, 'papers: ' + ', '.join(y['key'] for y in p.papers)

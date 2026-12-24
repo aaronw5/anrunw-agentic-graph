@@ -12,5 +12,5 @@ For every agent and the main session. Ask in this order and stop at the first ye
 
 **The order** names the goal, what is known and ruled out, the files, what counts as finished, and what stays closed.
 **The cost.** An agent with a role reads the rules and its notes file before its first step; a helper with a narrow order needs far less. Details are lost both ways: the agent knows only your order, you see only its report. Look up yourself the numbers on which a decision rests.
-**Who starts whom.** The main session starts operations, the directors and the leads. Operations starts all other agents of the table. These start their own helpers. A successor is never started by the agent it replaces, because it would stand one level lower each time.
+**Who starts whom.** The main session starts operations, the directors and the writers. Operations starts all other agents of the table. These start their own helpers. A successor is never started by the agent it replaces, because it would stand one level lower each time.
 **Afterwards** do not do the same work beside it.
