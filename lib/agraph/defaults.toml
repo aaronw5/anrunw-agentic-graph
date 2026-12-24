@@ -37,6 +37,7 @@ notify_by_loop = true                 # agents of programs that a script can rea
 [programs.claude_code]
 home = "~/.claude"
 size = 370000                       # tokens at which it summarizes a conversation by itself ("agraph check" shows what was seen)
+deepest = 3                         # level below the main session on which an agent can start no other; change it if your settings of Claude Code allow more levels
 
 [programs.codex]
 home = "~/.codex"
@@ -49,6 +50,10 @@ notify = ""                           # command that gives an existing agent a m
 
 [context]
 share = 60                          # per cent of its context at which an agent is asked to hand over
+remind_minutes = 10                 # the request is repeated until the agent has said that it is ready; so is the reminder about notes
+notes_percent = 10                  # an agent is told that its notes are behind after this much work since they were written, in per cent of its context
+notes_minutes = 30                  # or after this time, if it has used at least notes_least per cent meanwhile; the main session: if the user has written meanwhile
+notes_least = 3
 
 [checks]
 turn_seconds = 90                   # one turn of the loop
@@ -64,6 +69,9 @@ report_minutes = 120                # an agent that only reports itself has said
 round_minutes = 120                 # regular round of the operations agent
 page_minutes = 15                   # the web copy may be behind by this much
 page_hours = 1                      # web copy renewed at least this often
+
+[reserved]                          # test data that is kept back: a job may open it once, with a plan stored before (lib/agraph/reserved.py)
+files = []                          # patterns relative to the project folder, e.g. "data/test/*"
 
 [jobs]
 kind = "none"                       # "none", "local" or "kubernetes"

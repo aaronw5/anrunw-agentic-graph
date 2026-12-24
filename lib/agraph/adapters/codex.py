@@ -57,7 +57,7 @@ def advance(a, f, folder):
 
 
 class Hooks(JsonHooks):
-    EVENTS = (('SessionStart', None, 'session'), ('PostToolUse', None, 'tool'), ('UserPromptSubmit', None, 'prompt'), ('PreToolUse', 'Bash', 'command'), ('PreToolUse', 'spawn_agent', 'spawn'), ('SubagentStart', None, 'started'), ('SubagentStop', None, 'stopped'))
+    EVENTS = (('SessionStart', None, 'session'), ('SessionStart', None, 'snapshot'), ('PostToolUse', None, 'tool'), ('UserPromptSubmit', None, 'prompt'), ('PreToolUse', 'Bash', 'command'), ('PreToolUse', 'spawn_agent', 'spawn'), ('SubagentStart', None, 'started'), ('SubagentStop', None, 'stopped'))
     def file(self): return os.path.join(self.p.session_folder(), '.codex', 'hooks.json')
     def note(self): return 'Codex skips them until the user has approved them once: open Codex in this folder and use /hooks'
 

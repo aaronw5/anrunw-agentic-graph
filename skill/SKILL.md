@@ -18,21 +18,24 @@ The tool is unfinished and has had little or no trial with real agents: read `RE
 2. Ask the user what is not given: folder, name, the papers (key, title, subject), where jobs run (`none`, `local`, `kubernetes`).
 3. `REPO/agraph init <folder> --name .. --program claude_code --jobs .. --paper "P1:title:subject"`. Give all options: without a terminal it does not ask and takes defaults. It prints the hooks it would add to a settings file and adds none. If the user agrees to them: `echo y | ./agraph hooks --install`.
 4. In the project folder: `./agraph main this` (a program other than Claude Code and Codex: `./agraph report main working`), `./agraph start`, `./agraph check`. Settle every `MISSING` line.
-5. `./agraph role main`, and do what it says.
+5. `./agraph role main`, and do what it says. You start the Restarter first (`./agraph agent add "Restarter (all)" --plain ".." --does ".." --role restarter`), then operations and a director for each paper.
 
 ## Go on with a project
 1. `./agraph reload` (your notes file and what is open), then `./agraph status` and `./agraph check`.
 2. `./agraph main this` if you are a new session. `./agraph start` if the loop is not running.
 3. `./agraph role main`. Read `STATE.md`, `AGENTS.md` and `agents/DECISIONS.md` as far as needed.
-4. `./agraph notify` lists agents that need a message. For an agent that is gone: `./agraph launch "<full name>"`.
+4. `./agraph notify` lists agents that need a message. If the Restarter is gone, start it first: it starts and notifies the others. Without one, for an agent that is gone: `./agraph launch "<full name>"`.
 
 ## Every time
 1. Keep a wait running: `./agraph wait main` as a background command. Start it again each time it ends.
-2. A new agent: `./agraph agent add`, then fill `## Next` and `## Closed` in its notes file, then `./agraph launch`. Start it with the Agent tool and the printed prompt, then `./agraph agent replace "<name>" <id>` with the id from its result.
-3. Always give an agent's full name with the key of its paper. A short name that fits several agents is refused, and the names that fit are listed.
-4. Jobs are lines in `queue/<priority>_<agent>.txt` (guide, section 5). Every job name is used once.
-5. The user's lasting decisions go into `agents/DECISIONS.md` with the date, before you act.
-6. When you are asked to hand over: bring `agents/main_session.md` up to date, then `./agraph handover ready main`.
+2. Who starts whom: a new agent is started by the one it works for. You start the Restarter, operations, the directors and agents for all papers; a director its science agents and writer; an agent its helpers.
+3. A new agent: `./agraph agent add`, then fill `## Next` and `## Closed` in its notes file, then `./agraph launch`. Start it with the Agent tool and the printed prompt, then `./agraph agent replace "<name>" <id>` with the id from its result.
+4. Successors are started by the Restarter, which waits with `./agraph wait restart`. You start only the Restarter's own successor; without a Restarter, all of them. No agent starts its own.
+5. Always give an agent's full name with the key of its paper. A short name that fits several agents is refused, and the names that fit are listed.
+6. Jobs are lines in `queue/<priority>_<agent>.txt` (guide, section 5). Every job name is used once.
+7. The user's lasting decisions go into `agents/DECISIONS.md` with the date, before you act.
+8. When you are asked to hand over: bring `agents/main_session.md` up to date, then `./agraph handover ready main`. When a note says that this file is behind, write it at the next pause and go on. After your conversation was shortened, read it and `queue/main_snapshot.md` if no hook has given them to you.
+9. An agent hands over by bringing its notes file up to date and running `./agraph handover ready "<name>"`, which checks the file. One that only waits for long jobs runs `./agraph agent later "<name>" jobs <name> ...` and ends.
 
 ## Drafts and Overleaf
 - `./agraph serve` shows the pages on this machine and takes what the user saves on the page of a draft. `./agraph overleaf dry|sync|resolved <paper>` acts for a joined paper ([Drafts](../docs/DRAFTS.md)).

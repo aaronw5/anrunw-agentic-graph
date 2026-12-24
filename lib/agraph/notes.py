@@ -28,7 +28,7 @@ def look(p, now=None):
     d = p.folder('agents')
     for f in sorted(x for x in (os.listdir(d) if os.path.isdir(d) else []) if x.endswith('.md')):
         f = f"{p['folders.agents']}/{f}"
-        if f not in keep: out.append(f"EXTRA {f}: no running agent; if it is finished, move it to {p['folders.archive']}/")
+        if f not in keep and re.sub(r'_details\.md$', '.md', f) not in keep: out.append(f"EXTRA {f}: no running agent; if it is finished, move it to {p['folders.archive']}/")
     for x in p.papers:
         a, b = (p.at(x[k]) if x.get(k) else '' for k in ('draft', 'page'))
         if a and b and os.path.exists(a) and (not os.path.exists(b) or os.path.getmtime(a) > os.path.getmtime(b)): out.append(f"DRAFT {x['draft']} is newer than the web page of {x['title']} ({p['files.pages']})")

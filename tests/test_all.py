@@ -26,7 +26,7 @@ class Base(unittest.TestCase):
             if not w.stdout.closed: w.communicate()
     def project(self, kind='local', **k): self.x = fresh(kind, **k); self.p = Project(self.x.root); return self.x, self.p
     def wait(self, *a):
-        w = self.x.background('wait', *a); self.W.append(w); end = time.time() + 15; n = a[0] if a[0] in ('ops', 'main', 'page') else str(w.pid)
+        w = self.x.background('wait', *a); self.W.append(w); end = time.time() + 15; n = a[0] if a[0] in ('ops', 'main', 'restart', 'page') else str(w.pid)
         while not os.path.exists(self.p.q('waits', n + '.json')) and time.time() < end and w.poll() is None: time.sleep(.1)
         return w
     def check(self, now=None): bad = loop.collect(self.p, now); alerts.update(self.p, bad, now); return bad
@@ -55,7 +55,7 @@ class SetUp(Base):
     def test_writer_under_its_old_and_new_name(self):
         x, p = self.project(); T = x.read('agents/AGENT_TABLE.md'); self.assertIn('| Writer (P1) |', T); names = ('Writer (P1)', 'writer', 'Writer of Rising of dough', 'Writer of Rising of dough (P1)', 'Lead (P1)', 'lead')
         for row in ('Writer (P1)', 'Lead (P1)'):
-            x.write('agents/AGENT_TABLE.md', T.replace('| Writer (P1) |', f'| {row} |')); r = p.named(row); self.assertEqual((r['name'], r['row'], p.kind(r), p.top(r)), ('Writer of Rising of dough (P1)', row, 'writer', True)); self.assertTrue(all(p.named(n)['id'] == E.WRITER for n in names))
+            x.write('agents/AGENT_TABLE.md', T.replace('| Writer (P1) |', f'| {row} |')); r = p.named(row); self.assertEqual((r['name'], r['row'], p.kind(r), p.boss(r)), ('Writer of Rising of dough (P1)', row, 'writer', 'Director (P1)')); self.assertTrue(all(p.named(n)['id'] == E.WRITER for n in names))
             self.assertIn('Writer of Rising of dough (P1)', x.agraph('status', ok=0)); x.agraph('agent', 'replace', names[2], E.aid(90), ok=0); self.assertIn(f'| {row} | {E.aid(90)} |', x.read('agents/AGENT_TABLE.md')); x.agraph('agent', 'remove', 'Lead (P1)', ok=0); self.assertNotIn('riter (P1) |', x.read('agents/AGENT_TABLE.md'))
         x.write('agents/AGENT_TABLE.md', T + f'| Lead (P2) | {E.aid(91)} | a | b | agents/l.md | |\n| Writer (P2) | {E.aid(92)} | a | b | agents/w.md | |\n| Writer of the appendix (P1) | {E.aid(93)} | a | b | agents/a.md | |\n'); K = {r['id']: p.kind(r) for r in p.table()}; self.assertEqual((K[E.aid(91)], K[E.aid(92)], K[E.aid(93)], K[E.WRITER]), ('writer', '', '', 'writer'))
         self.assertEqual(p.named('Writer (P2)')['id'], E.aid(92)); self.assertEqual(x.agraph('role', 'lead', 'P1', ok=0), x.agraph('role', 'writer', 'P1', ok=0)); self.assertIn('in charge of the draft', x.agraph('role', 'writer', 'P1')); self.assertIn('Helper of the writer', x.agraph('role', 'writing_helper', 'P1'))

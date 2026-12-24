@@ -45,6 +45,7 @@ def fact(**k):
         full=None,          # per cent of the context that is used
         summaries=None,     # how often the program has shortened its conversation
         level=None,         # 1 = started by the main session, 2 = by one of those, ...
+        words=None,         # main session: last messages of the user, dict(time, text); None if the program does not show them
         sent=[],            # last messages: dict(to, time, text)
         to=[],              # ids of all it has written to
         tasks=[],           # ids of background commands it started

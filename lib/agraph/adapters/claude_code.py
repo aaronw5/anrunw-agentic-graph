@@ -1,20 +1,27 @@
 """Claude Code. It writes every conversation to <home>/projects/<folder in which it was started>/<session>.jsonl and every agent it starts to <session>/subagents/agent-<id>.jsonl.
 Only new lines are read; what was found is kept in queue/facts_claude_code.json (it can be made again). Read are times, the kind of the last entry, the size of the context, who writes to whom,
-and the order given at the start; never results. Settings: [programs.claude_code] home, size.
+the order given at the start, and the last messages of the user to the main session (for snapshot.py); never results. Settings: [programs.claude_code] home, size.
 An agent that has ended its turn is started again by the end of a command it started in the background, or by a message (SendMessage) of the session that started it. A script cannot reach it."""
 import glob, json, os, re, shutil
 from . import Base, fact
 from .jsonhooks import JsonHooks
 from .. import util
+from ..secrets import hidden
 TOKENS = ('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens')
 TASK = re.compile(r'with ID: (\w+)|\\?"backgroundTaskId\\?":\\?"(\w+)|\\?"taskId\\?":\\?"(\w+)')
-VERSION = 2
+VERSION = 3
 
 
 def letters(c): return len(c) if isinstance(c, str) else sum(len(x.get('text') or '') + letters(x.get('content') or '') for x in c or [] if isinstance(x, dict))
 
 
-def empty(): return dict(v=VERSION, at=0, born=None, order='', last='', limit=None, resets=None, final=False, context=0, size=None, summaries=0, sent=[], to=[], tasks=[], kept={})
+def empty(): return dict(v=VERSION, at=0, born=None, order='', last='', limit=None, resets=None, final=False, context=0, size=None, summaries=0, sent=[], to=[], tasks=[], kept={}, words=[])
+
+
+def user(a, d, text):
+    """A message the user has written. Newer versions of Claude Code say where a message comes from; in older ones, what the program adds itself begins with < or [."""
+    who = (d.get('origin') or {}).get('kind'); text = re.sub(r'<system-reminder.*?</system-reminder[^>]*>', '', text, flags=re.S).strip()
+    if text and (who == 'human' or not who and not d.get('isMeta') and text[0] not in '<['): a['words'] = (a['words'] + [dict(time=util.seconds(d['timestamp']), text=hidden(text[:1200]))])[-30:]
 
 
 def entry(a, d, raw, sub, folder):
@@ -27,12 +34,15 @@ def entry(a, d, raw, sub, folder):
         for m in TASK.finditer(raw):
             t = next(x for x in m.groups() if x)
             if t not in a['tasks']: a['tasks'] = (a['tasks'] + [t])[-400:]
+    q = d.get('attachment') if isinstance(d.get('attachment'), dict) else {}          # written while the main session was at work
+    if not sub and q.get('type') == 'queued_command' and isinstance(q.get('prompt'), str) and (q.get('origin') or {}).get('kind') == 'human': user(a, dict(q, timestamp=d['timestamp']), q['prompt'])
     if kind not in ('user', 'assistant') or (d.get('isSidechain') and not sub): return
     c = (d.get('message') or {}).get('content')
     blocks = [x for x in c if isinstance(x, dict)] if isinstance(c, list) else []
     text = c if isinstance(c, str) else ' '.join(x.get('text', '') for x in blocks if x.get('type') == 'text')
     if kind == 'user':
         a['last'] = 'interrupted' if '[Request interrupted by user' in text else 'open'
+        if not sub and not any(x.get('type') == 'tool_result' for x in blocks): user(a, d, text)
         if not a['order'] and sub: a['order'] = re.sub(r'\s+', ' ', re.sub(r'<system-reminder.*?</system-reminder[^>]*>', '', text, flags=re.S)).strip()[:1500]
         return
     if d.get('isApiErrorMessage'):
@@ -69,7 +79,7 @@ def advance(a, f, sub, folder):
 
 
 class Hooks(JsonHooks):
-    EVENTS = (('SessionStart', None, 'session'), ('PostToolUse', None, 'tool'), ('PostToolUse', 'Write|Edit', 'written'), ('UserPromptSubmit', None, 'prompt'), ('PreToolUse', 'Agent', 'spawn'), ('PreToolUse', 'Bash', 'command'),
+    EVENTS = (('SessionStart', None, 'session'), ('SessionStart', None, 'snapshot'), ('PreCompact', None, 'compact'), ('PostToolUse', None, 'tool'), ('PostToolUse', 'Write|Edit', 'written'), ('UserPromptSubmit', None, 'prompt'), ('PreToolUse', 'Agent', 'spawn'), ('PreToolUse', 'Bash', 'command'),
               ('SubagentStart', None, 'started'), ('SubagentStop', None, 'stopped'), ('StopFailure', 'rate_limit', 'limit'))
     def file(self): return os.path.join(self.p.session_folder(), '.claude', 'settings.json')
 
@@ -77,7 +87,6 @@ class Hooks(JsonHooks):
 class Adapter(Base):
     name = 'claude_code'; title = 'Claude Code'
     ids = r'a(?:[A-Za-z0-9_-]*-)?[0-9a-f]{16}'
-    deepest = 3
     env = ('CLAUDE_CODE_SESSION_ID', 'CLAUDECODE')
     knows = ('context', 'parents', 'limit', 'messages', 'background commands')
     words = dict(
@@ -87,7 +96,7 @@ class Adapter(Base):
         background='Start it with the Bash tool and run_in_background, then end your turn: its end starts you again.',
         compact='After a compaction the main session gets its notes file again by a hook; without the hook, read it yourself.')
 
-    def __init__(self, p): super().__init__(p); self.hooks = Hooks(p, self); self.seen = None
+    def __init__(self, p): super().__init__(p); self.hooks = Hooks(p, self); self.seen = None; self.deepest = self.c['deepest']
 
     def folder(self):
         """Folder in which Claude Code keeps the conversations started in the session folder."""
@@ -106,7 +115,7 @@ class Adapter(Base):
             try: a = store[k] = advance(store.get(k, empty()), f, i != 'main', p['folders.agents']); seen = os.path.getmtime(f)
             except OSError: continue
             m = util.load(f[:-6] + '.meta.json', {}) if i != 'main' else {}
-            out[i] = fact(name=m.get('description') or 'agent', parent=m.get('parentAgentId') or 'main', level=m.get('spawnDepth'), seen=seen, full=round(100 * a['context'] / size), **{x: a[x] for x in ('born', 'order', 'last', 'limit', 'resets', 'final', 'summaries', 'sent', 'to', 'tasks', 'kept')})
+            out[i] = fact(name=m.get('description') or 'agent', parent=m.get('parentAgentId') or 'main', level=m.get('spawnDepth'), seen=seen, full=round(100 * a['context'] / size), **{x: a[x] for x in ('born', 'order', 'last', 'limit', 'resets', 'final', 'summaries', 'sent', 'to', 'tasks', 'kept')}, words=a['words'] if i == 'main' else None)
         util.save(s, store); self.seen = out; return out
 
     def agents(self): return {i: f for i, f in self.look().items() if i != 'main'}

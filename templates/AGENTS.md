@@ -14,7 +14,7 @@ Every agent follows these rules, helpers and the main session too. What the user
 6. Failures and doubts come first, in the same size as successes. Never report as done what was not checked.
 7. Compare a number with its result file before you write it. Say what it measures and what it is compared with.
 8. A prediction is stored in {{folders.plans}}/ before the test, with what would count as failure. The test is scored once, and the result is reported whatever it is. What was seen afterwards is called that. A failed prediction changes the claim.
-9. Closed data stay closed. Which ones: your order, or section Closed of the notes file. If neither says so, ask before you open test data.
+9. Develop, fit and choose on validation data. The test data is opened once, for the final numbers, by one job with a plan written beforehand (`[reserved]` in agraph.toml names the files, and stops jobs that open them otherwise). Closed data stay closed. Which ones: your order, or section Closed of the notes file. If neither says so, ask before you open test data.
 
 ## Work
 10. Do small things yourself. Start an agent only for long reading, independent work or fresh eyes: {{folders.agents}}/WHEN_TO_START_AN_AGENT.md. Never two agents on one task.
@@ -24,7 +24,7 @@ Every agent follows these rules, helpers and the main session too. What the user
 14. Wait with `./agraph wait`, and queue jobs with the files in {{folders.queue}}/. Wait loops typed by hand can wait for ever without anybody noticing, and do not hear messages.
 
 ## Notes and handing over
-15. Bring your notes file up to date after every step and before every wait, so that a fresh agent can go on from it alone. Take out what is no longer useful.
+15. Bring your notes file up to date after every step and before every wait, so that a fresh agent can go on from it alone. It holds what matters now; what matters less goes to <name>_details.md beside it, what is finished or overruled leaves. When a note says that the file is behind, write it and go on working.
 16. Above {{share}} % of your context: finish the step, bring the notes file up to date and hand over, never in the middle of something that cannot be interrupted.
 17. Report briefly: failures, results, what is open, which files. Results also go into {{files.state}}, then `./agraph entered <file>`.
 18. Collect what can wait into one message: every message interrupts its receiver. Address others by the names in {{files.table}}; ids change.

@@ -4,7 +4,7 @@ from unittest import mock
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; sys.path[:0] = [os.path.join(R, 'tests'), os.path.join(R, 'example'), os.path.join(R, 'lib')]
 import nothing_real
 import project as E
-from agraph import adapters, agents, commands, events, handover, loop, mail, style, table, util, wait
+from agraph import adapters, agents, commands, events, handover, loop, mail, remind, style, table, util, wait
 from agraph.config import Project
 MAIN, ONE, TWO, SUB = (f'00000000-0000-4000-8000-0000000000{n}' for n in ('a1', 'b1', 'b2', 'c1'))
 CLEAN = {k: v for k, v in os.environ.items() if k not in ('AGRAPH_AGENT', 'CODEX_THREAD_ID', 'CODEX_HOME', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'AGRAPH_PROJECT')}
@@ -20,7 +20,7 @@ class Base(unittest.TestCase):
         r = subprocess.run([sys.executable, R + '/agraph', '--project', self.root, *a], input=data or '', capture_output=True, text=True, cwd=self.root, env={**os.environ, **(env or {})}); self.assertEqual((r.returncode, r.stderr), (code, ''), r.stdout); return r.stdout
     def set(self, text): f = self.root + '/agraph.toml'; util.write(f, util.read(f).replace('[context]\n', text + '\n[context]\n')); self.p = Project(self.root)
     def look(self): self.p = Project(self.root); return {x['name'] or x['id']: x for x in agents.look(self.p)[0]['agents']}
-    def notes(self, f): util.write(self.root + '/' + f, E.NOTES.format('x', 'cooks', 'now', '1. go on', 'None'))
+    def notes(self, f): util.write(self.root + '/' + f, E.NOTES.format('x', 'cooks', 'The first jam is cooked.', '1. Cook the second jam with less sugar.', 'None'))
     def told(self, what, text, seconds=20):
         """starts a wait, does something, and expects the wait to end with the text"""
         w = subprocess.Popen([sys.executable, R + '/agraph', '--project', self.root, 'wait', *what], stdout=subprocess.PIPE, text=True); end = time.time() + 10
@@ -35,6 +35,9 @@ class ReportsItself(Base):
         ag('report', 'Baker', 'working'); x = self.look()['Baker (P1)']; self.assertEqual((x['state'], x['context'], x['summaries']), ('WORKS', None, None)); self.assertIn('context unknown', ag('status')); self.assertIn('still there', ag('launch', 'Baker', code=1))
         self.notes('agents/baker_p1.md'); t = ag('report', 'Baker', 'working', '--context', '71'); self.assertIn('71 % full', t); self.assertNotIn('% full', ag('report', 'Baker', 'working', '--context', '72')); time.sleep(1.1); self.notes('agents/baker_p1.md'); ag('handover', 'ready', 'Baker')
         self.assertIn('SUCCESSOR baker-1', loop.collect(self.p)); ag('report', 'Baker', 'done'); self.assertEqual(self.look()['Baker (P1)']['state'], 'ENDED'); t = ag('launch', 'Baker'); self.assertIn('successor of baker-1', t); self.assertEqual(Project(self.root).named('Baker')['id'], 'baker-2'); self.look(); self.assertEqual(handover.requests(self.p), {})
+    def test_reminder_about_notes_and_rules_comes_with_a_report(self):
+        self.ag('agent', 'add', 'Baker (P1)', '--plain', 'x'); self.notes('agents/baker_p1.md'); self.assertNotIn('is behind', self.ag('report', 'Baker', 'working')); self.look(); f = remind.memory(self.p, 'baker-1'); m = util.load(f, {}); m['since'] -= 2400; t = time.time() - 2400; os.utime(self.root + '/agents/baker_p1.md', (t, t)); m['made'] = os.path.getmtime(self.root + '/agents/baker_p1.md'); util.save(f, m)
+        self.look(); util.append(self.root + '/AGENTS.md', '\n99. Label every jar.\n'); self.look(); t = self.ag('report', 'Baker', 'working'); self.assertIn('40 min of work since it was written', t.replace('0h40', '40 min')); self.assertIn('Label every jar', t); self.assertNotIn('is behind', self.ag('report', 'Baker', 'working'))
     def test_silence_is_said_as_what_it_is(self):
         self.ag('agent', 'add', 'Baker (P1)', '--plain', 'x'); self.ag('report', 'Baker', 'working'); f = self.p.q('reports', 'baker-1.json'); r = util.load(f, {}); r['time'] -= 3 * 3600; util.save(f, r); t = time.time() - 3 * 3600; os.utime(self.root + '/agents/baker_p1.md', (t, t)); b = loop.collect(self.p); self.assertIn('not watched', b['STALLED baker-1'][0])
     def test_limit_with_its_end(self):
@@ -96,6 +99,9 @@ class Codex(Base):
     def test_what_it_sees(self):
         self.talk(ONE); self.say(ONE, self.tokens(45000)); self.talk(SUB, ONE, agent_nickname='Taster'); self.talk(TWO); self.ag('agent', 'add', 'Baker (P1)', ONE, '--plain', 'x'); A = self.look(); self.assertEqual((A['Baker (P1)']['state'], A['Baker (P1)']['context']), ('WORKS', 50)); self.assertEqual(A[SUB]['what'], 'Taster'); self.assertNotIn(TWO, A)          # a thread of something else is not taken in
         self.say(ONE, ('event_msg', dict(type='task_complete')), silent=10); self.say(SUB, ('event_msg', dict(type='task_complete')), silent=10); self.assertEqual(self.look()['Baker (P1)']['state'], 'STALLED'); self.assertIn('not needed', self.ag('report', 'Baker', 'working'))
+    def test_reminder_beside_a_result(self):
+        self.talk(ONE); self.say(ONE, self.tokens(20000)); self.ag('agent', 'add', 'Baker (P1)', ONE, '--plain', 'x'); self.look(); self.say(ONE, self.tokens(40000)); self.look(); h = lambda i: subprocess.run(['sh', '-c', adapters.first(self.p).hooks.command('tool')], input=json.dumps(dict(session_id=i, hook_event_name='PostToolUse', cwd=self.root)), capture_output=True, text=True).stdout
+        self.assertEqual(h(MAIN), ''); self.assertIn('baker_p1.md is behind', h(ONE)); self.assertEqual(h(ONE), '')
     def test_limit(self): self.talk(ONE); self.ag('agent', 'add', 'Baker (P1)', ONE, '--plain', 'x'); t = round(time.time()) + 900; self.say(ONE, self.tokens(100, rate_limits=dict(primary=dict(resets_at=t))), ('event_msg', dict(type='task_complete', error=dict(codex_error_info='usage_limit_exceeded')))); D = agents.look(self.p)[0]; self.assertEqual((D['agents'][0]['state'], D['limit']['resets']), ('LIMIT', t))
     def test_process_gone_in_the_middle(self): self.talk(ONE); self.say(ONE, silent=5); self.ag('agent', 'add', 'Baker', ONE, '--plain', 'x'); os.makedirs(self.home + '/thread-writer-locks'); self.assertEqual(self.look()['Baker']['state'], 'STOPPED'); self.lock(ONE); self.assertEqual(self.look()['Baker']['state'], 'WORKS')
     def test_launch_then_message(self):

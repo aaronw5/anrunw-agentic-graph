@@ -72,12 +72,16 @@ class Project:
         return out
 
     def ops(self): return next((r for r in self.table() if self.kind(r) == 'operations'), None)
+    def restarter(self): return next((r for r in self.table() if self.kind(r) == 'restarter'), None)
 
     def kind(self, r):
-        """'operations', 'director', 'writer', 'page' or '' for a row of the table, from its name; a row "Lead" is a writer"""
+        """'operations', 'restarter', 'director', 'writer', 'page' or '' for a row of the table, from its name; a row "Lead" is a writer"""
         if r['writer']: return 'writer'
-        n = r['row'].lower(); return next((k for k in ('operations', 'director', 'page') if re.match(rf'{k}s?\b', n)), '')
-    def top(self, r): return self.kind(r) in ('operations', 'director', 'writer')          # started by the main session itself
+        n = r['row'].lower(); return next((k for k in ('operations', 'restarter', 'director', 'page') if re.match(rf'{k}s?\b', n)), '')
+
+    def boss(self, r):
+        """Who starts the first agent of a row and gets its report: the name of the director of its paper, or 'main'. Every later one is a restart (handover.py)."""
+        return next((d['name'] for d in self.table() if r['paper'] and d['paper'] == r['paper'] and self.kind(d) == 'director' and self.kind(r) != 'director'), 'main')
 
     def named(self, name):
         """A row by its name (with or without the key of the paper), id or notes file; a name without the key must fit one row only"""

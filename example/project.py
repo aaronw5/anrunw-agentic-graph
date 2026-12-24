@@ -158,4 +158,13 @@ def build(folder, jobs='local', session=SESSION):
     x.say(OPS, message(PROOF, 'Your notes are complete, thank you.', ago=30), turn(31, end=True)); x.say(PAGE, turn(12, end=True))
     x.say(DIR1, message(PROOF, 'Bake the long rests next. The claim needs to know whether a loaf falls again.', ago=150), message('main', 'The claim changes: resting helps only up to a point.', ago=100), message(DIR2, 'We both need the second oven on Thursday.', ago=80), turn(48, 'Read'))
     x.say(DIR2, message(CRUST, 'Three loaves for each heat are enough for the first look.', ago=120), turn(27, 'Read')); x.say(PROOF, message(DIR1, 'Short rests are scored: one prediction failed, the growth slows down.', ago=160), turn(41, end=True)); x.say(CRUST, turn(22, 'Bash')); x.say(WRITER, turn(18, end=True)); x.say(HELPER, turn(25, 'Edit'))
+    for f in os.listdir(os.path.join(x.root, 'agents')):          # everybody has just written its notes
+        if f.endswith('.md'): os.utime(os.path.join(x.root, 'agents', f))
     return x
+
+
+RESTARTER = aid(20)
+def restarter(x):
+    """The same project with a Restarter, the agent that starts the successors of all others"""
+    x.begin(RESTARTER, 'Restarter', 'You start the next agent when one hands over or stops.', None, 100); x.say(RESTARTER, turn(9, end=True)); x.agraph('agent', 'add', 'Restarter (all)', RESTARTER, '--plain', 'Starts the next agent when one hands over or stops', '--file', 'agents/restarter.md', ok=0)
+    x.write('agents/restarter.md', NOTES.format('Restarter\nNow: Waits for an agent that is ready or has stopped.', 'agraph role restarter', 'Resting time was replaced; nobody else is due.', '1. Start `agraph wait restart` again.', 'None')); return x

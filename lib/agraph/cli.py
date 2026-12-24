@@ -12,15 +12,17 @@ Agents
   reload                      the notes file of the main session and what is open; read it after the conversation was shortened
   agent add "Name (P1)" [<id>] --plain "for the user" --does "details" [--role R] [--then "what follows"] [--file agents/x.md]
   agent replace "Name" <new id>       agent remove "Name"
+  agent later "Name" jobs <name> ... | files <path> ...       the next agent of this row starts when these have ended or are there
   launch "Name" [--program X] [--anyway]      start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how; --anyway: although the old one still looks alive
   prompt "Name"               only the text an agent of this row is started with
-  role <role> [paper key]     what somebody in this role does: main, director, writer (in charge of a draft), writing_helper, operations, page, science, style_editor, reviewer, internal_reviewer, proposals
+  role <role> [paper key]     what somebody in this role does: main, director, writer (in charge of a draft), writing_helper, operations, restarter, page, science, style_editor, reviewer, internal_reviewer, proposals
   tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
   report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program agraph cannot watch
   context ["Name"]            what has filled the context of an agent, as far as its program shows it
   handover show | ready "Name" | later "Name" "reason"
+  snapshot                    the user's last messages, the agents and the jobs, taken from files (queue/main_snapshot.md)
   notify [--send]              which agents are stopped, and what to write to each; --send writes to those that a script can reach
-  wait ops | main | page | message | jobs <name> ... | files <path> ... [--agent "your name"] [--any] [--minutes N] [--then-notify]      ends when there is something to do; details: agraph wait
+  wait ops | main | restart | page | message | jobs <name> ... | files <path> ... [--agent "your name"] [--any] [--minutes N] [--then-notify]      ends when there is something to do; details: agraph wait
 Work
   jobs                        look at the running jobs           queue        every queued job and its state
   settled <job> ...           a failed job has been dealt with
@@ -114,7 +116,10 @@ def agent(p, a):
     if a[:1] == ['add'] and len(a) in (2, 3): return table.add(p, a[1], a[2] if len(a) > 2 else None, **v)
     if a[:1] == ['replace'] and len(a) == 3: return table.replace(p, a[1], a[2])
     if a[:1] == ['remove'] and len(a) == 2: return table.remove(p, a[1])
-    return 1, 'usage: agraph agent add "Name (P1)" [<id>] --plain "..." --does "..." | replace "Name" <new id> | remove "Name"'
+    if a[:1] == ['later'] and len(a) > 3:
+        from . import handover
+        return handover.later(p, a[1], a[2], a[3:])
+    return 1, 'usage: agraph agent add "Name (P1)" [<id>] --plain "..." --does "..." | replace "Name" <new id> | remove "Name" | later "Name" jobs <name> ... | later "Name" files <path> ...'
 
 
 def main_session(p, a):
@@ -184,7 +189,7 @@ def role(p, a):
 def filled(p, text, paper=None, a=None):
     """{{...}} in roles and templates; {{how.start}} and the like say how the program of the reader does it"""
     a = a or adapters.mine(p)
-    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, **{f'how.{k}': a.word(k).rstrip('.') + '.' for k in adapters.WORDS}, 'program': a.title, 'project': p['project.name'], 'root': p.root, 'share': p['context.share'], 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
+    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, **{f'how.{k}': a.word(k).rstrip('.') + '.' for k in adapters.WORDS}, 'program': a.title, 'project': p['project.name'], 'root': p.root, **{k: v for k, v in p['context'].items()}, 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
          'paper': paper['title'] if paper else 'your paper', 'key': paper['key'] if paper else 'KEY', 'papers': '; '.join(f"{x['key']}: {x['title']}" + (f" ({x['subject']})" if x['subject'] else '') for x in p.papers) or 'none', 'draft': (paper or {}).get('draft') or 'the draft'}
     return re.sub(r'\{\{([\w.]+)\}\}', lambda m: str(v.get(m[1], m[0])), text)
 
@@ -251,6 +256,9 @@ def command(a):
         if a[:1] == ['show']: print('\n\n'.join(f"{i} {r['name']} [{r['state']}{': ' + r['note'] if r.get('note') else ''}]\n{handover.message(p, r)}" for i, r in handover.requests(p).items()) or 'no requests'); return 0
         if a[:1] in (['ready'], ['later']) and len(a) > 1: return say(handover.say(p, a[0], a[1], ' '.join(a[2:])))
         print('usage: agraph handover show | ready "Name" | later "Name" "reason"'); return 1
+    if c == 'snapshot':
+        from . import snapshot
+        print(util.read(snapshot.write(p))); return 0
     if c == 'notify':
         from . import agents
         if flag(a, '--send'): S = agents.notify(p); print('\n'.join(f"{x['name']} {x['id']}: {'notified, ' if done else 'not notified by this command. '}{how}" for x, done, how in S) or 'nobody to notify'); return int(any(not done for _, done, _ in S))

@@ -7,7 +7,7 @@ You are the main session of {{project}}: you talk with the user and direct the d
 ## Next
 1. `./agraph main this` (or, if agraph cannot watch your program, `./agraph report main working`), `./agraph start`, `./agraph check`.
 2. `./agraph wait main`; start it again each time it has ended (agraph role main, "The loop").
-3. Start the operations agent, then a director for each paper (agraph role main, "Starting an agent").
+3. Start the Restarter and the operations agent, then a director for each paper (agraph role main, "Starting an agent").
 ## Closed
 Nothing yet.
 ## Results

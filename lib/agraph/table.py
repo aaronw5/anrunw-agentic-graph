@@ -34,13 +34,17 @@ def replace(p, name, i):
     r = p.named(name)
     if not r: return 1, f'no row {name}'
     if valid(p, i): return 1, valid(p, i)
-    L, k = line(p, r); L[k] = re.sub(r'^(\| *[^|]+\| *)' + re.escape(r['id']), lambda m: m[1] + i, L[k]); util.write(p.file('table'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: now {i}"
+    L, k = line(p, r); L[k] = re.sub(r'^(\| *[^|]+\| *)' + re.escape(r['id']), lambda m: m[1] + i, L[k]); util.write(p.file('table'), '\n'.join(L) + '\n'); ended(p, r['id']); return 0, f"{r['name']}: now {i}"
+
+
+def ended(p, i):          # what the row waited for is settled with its old id
+    if os.path.exists(handover.due(p, i)): os.replace(handover.due(p, i), p.q('due_last.json'))
 
 
 def remove(p, name):
     r = p.named(name)
     if not r: return 1, f'no row {name}'
-    L, k = line(p, r); del L[k]; util.write(p.file('table'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: taken out; its notes file {r['file']} goes to {p['folders.archive']}/ when it is no longer needed"
+    L, k = line(p, r); del L[k]; util.write(p.file('table'), '\n'.join(L) + '\n'); ended(p, r['id']); return 0, f"{r['name']}: taken out; its notes file {r['file']} goes to {p['folders.archive']}/ when it is no longer needed"
 
 
 def program(p, r, name=None):
@@ -79,7 +83,7 @@ def launch(p, name, prog=None, anyway=False):
 
 def report(p, name, state=None, context=None, until=None):
     """An agent says itself what it does. For agents whose program shows it, only the messages are printed."""
-    from . import events, mail
+    from . import events, mail, remind
     i = adapters.who(p, name) if name else adapters.me(p); S = adapters.load(p, 'files').STATES
     if not i: return 1, f'no agent "{name or ""}" in {p["files.table"]}'
     if state not in S: return 1, 'usage: agraph report "<name>" ' + '|'.join(S) + ' [--context <per cent>] [--until <UTC time at which a usage limit ends, 2030-01-31T12:00>]'
@@ -88,7 +92,7 @@ def report(p, name, state=None, context=None, until=None):
     seen = next((a for a in adapters.used(p)[:-1] if (a.main() if i == 'main' else i in a.agents())), None); r = p.named(i) or {}
     if not seen: files(p).report(i, name='Main session' if i == 'main' else r.get('name'), state=state, context=context, resets=until)
     if context is not None and not seen: agents.look(p)          # the request to hand over comes at once
-    t = '\n\n'.join(x for x in (mail.take(p, i), events.request(p, i) if state != 'done' else '') if x)
+    t = '\n\n'.join(x for x in (mail.take(p, i), events.request(p, i) if state != 'done' else '', remind.take(p, i) if state != 'done' else '') if x)
     return 0, t or (f'noted; no messages' if not seen else f'no messages; what this agent does is seen by itself ({seen.title}), a report is not needed')
 
 

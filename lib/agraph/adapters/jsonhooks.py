@@ -2,6 +2,8 @@
 A hook only calls agraph sooner: everything it does is a command of agraph and is also done by the loop, by the clock (docs/AUTOMATION.md).
 Kinds of events, the same for every program (events.py says what is done):
     session    a session begins, is opened again, or its conversation has been shortened ("source" says which)
+    snapshot   the same moment, for a second text: a program shows only about 10,000 characters of one hook
+    compact    the conversation of the main session is about to be shortened
     tool       an agent has just used a tool                      written     an agent has written a file
     prompt     the user has written to the main session           spawn       somebody is about to start an agent
     command    a shell command is about to run                    started, stopped, limit    an agent has started, ended, met a usage limit"""

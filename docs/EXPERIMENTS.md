@@ -56,3 +56,25 @@ Files that match `files.closed` in `agraph.toml` are not opened. Personal data a
 
 ## Small updates
 The page contains all its data and opens from the disk. Beside it lies the same data as one small file for each experiment, in `data/`. When one experiment changes, only its file and `data/info.json` have to be uploaded. A page that is open on a web server looks for changes every minute.
+
+## Test data that is kept back
+Whoever tries things out on the test data can no longer say how well they work on new data. So everything is developed, fitted and chosen on validation data, and the test data is opened once, for the final numbers. `agraph` can watch over this for jobs on this machine.
+
+1. Put the test data into files of its own and name them in `agraph.toml`:
+   ```toml
+   [reserved]
+   files = ["data/test/*"]
+   ```
+2. Write the plan before the test: the prediction, what would count as a failure, and the line
+   `Opens reserved data: data/test/heights.json`
+3. Queue one job that names the plan:
+   `job oven-test cpu=1 : AGRAPH_PLAN=experiments/plans/PLAN_oven.md python3 code/score.py`
+
+A Python program in a job that opens such a file in any other way is stopped before it has read anything (exit code 13, the log says why). That holds for a job without a plan, for a plan that does not name the file, and for a second job after the first one. `queue/opened/` holds who has opened which file, with which plan and when. If the plan is changed afterwards, the alert `PLAN` says so. If the first job broke off before it had a result, you decide whether its record is moved away.
+
+What it does not see:
+- programs that are started by hand and not through the queue;
+- programs in other languages, `python -S` and `python -I`, and libraries that open files without Python (some readers of HDF5 and ROOT files);
+- whether the plan was really written before the test. The hourly commits show that.
+
+Jobs on a cluster are not watched by themselves. The file `lib/agraph/in_jobs/sitecustomize.py` stands alone and can be copied into an image or onto the volume; the job file then puts its folder into `PYTHONPATH` and sets `AGRAPH_RESERVED`, `AGRAPH_JOB` and `AGRAPH_PLAN` (its first lines say what they hold). This has not been tried with this repository.

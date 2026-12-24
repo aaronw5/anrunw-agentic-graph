@@ -15,14 +15,14 @@ Before running work is stopped because of a short remark of the user: think it t
 1. `agraph agent add "Name (KEY)" --plain "what it does, for the user" --does "details" --role <role>` writes the row and a notes file.
 2. Complete the notes file: Task, Next, Closed. The prompt says only that the agent reads it and goes on, so what is missing there is missing for the agent.
 3. `agraph launch "Name (KEY)"` starts it, or prints the prompt. In your program: {{how.start}}
-You start the operations agent, "Operations (all)", then for every paper a director, "Director (KEY)", and agents that serve all papers, such as the page agent. A director starts the science agents and the writer, "Writer (KEY)", of its paper; every agent starts its own helpers. When an agent is full, operations starts its successor; you start those of operations, directors and writers. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
-The successor of operations, of a director or of a writer comes from you: the alerts ENDED, SUCCESSOR and NO_SUCCESSOR name it, `agraph launch` starts it; then tell operations.
+You start the Restarter, "Restarter (all)", and the operations agent, "Operations (all)"; then for every paper a director, "Director (KEY)"; and agents that serve all papers, such as the page agent. A director starts the science agents and the writer, "Writer (KEY)", of its paper; every agent starts its own helpers.
+When an agent is full or has ended, the Restarter starts its successor, whoever started the first one; the successor goes on working for the same agent as before. Only the Restarter's own successor comes from you: the alerts SUCCESSOR and ENDED name it. NO_SUCCESSOR of another agent means that the Restarter has not acted: look after the Restarter, or start the agent yourself. Without a Restarter in the table all of this is yours. No agent starts its own successor: each time the role would stand one level lower, and programs allow only a few levels.
 
 ## The loop
-`agraph start` runs it, `agraph wait main` ends when there is something for you; start it again each time. {{how.background}} Alerts for you: next steps that can start (READY), problems of the operations agent, everything that has been open for more than {{escalate}} minutes, the end of a usage limit.
+`agraph start` runs it, `agraph wait main` ends when there is something for you; start it again each time. {{how.background}} Alerts for you: next steps that can start (READY), problems of the operations agent and of the Restarter, an agent without a successor, everything that has been open for more than {{escalate}} minutes, and without a Restarter also the end of a usage limit.
 
 ## After a usage limit or an interruption
-It stops all agents at once; that is normal. `agraph notify` lists them with a message for each, operations first. Those that a script can reach are notified by the loop; the others need a message from you. {{how.message}} Jobs went on meanwhile.
+It stops all agents at once; that is normal. `agraph notify` lists them with a message for each, operations first. Those that a script can reach are notified by the loop, the others by the Restarter; if it was stopped too, notify it, and it does the rest. Without a Restarter they need a message from you. {{how.message}} Jobs went on meanwhile.
 
 ## Pause and stop
 The user says it, or runs `./agraph pause | stop | resume` in the project folder; your wait ends then.
@@ -32,5 +32,11 @@ The user says it, or runs `./agraph pause | stop | resume` in the project folder
 Jobs that run go on in all cases, unless the user wants them suspended.
 
 ## Your own context
-Above {{share}} % a note appears beside a tool result or ends your wait. Bring {{files.main}} up to date at the next pause, then `agraph handover ready main`. {{how.compact}}
+Your conversation is shortened by itself when it is full, and then only what stands in files is certain. Three things help, and none of them has to be remembered:
+- Reminder: when {{files.main}} is behind the user's words or your work, a note says so. Write the file at the next pause: what was decided and why, what was promised to the user, what is open, the exact next step.
+- {{folders.queue}}/main_snapshot.md: the user's last messages, your last messages to agents, agents and jobs, written by script right before the conversation is shortened (where the program has a hook for that) and at every check. It does not replace your notes file: it knows no reasons.
+- Above {{share}} % a note appears beside a tool result or ends your wait. Bring {{files.main}} up to date at the next pause, then `agraph handover ready main`. {{how.compact}}
 A new main session: `agraph main this` in it.
+
+## Changing a rule
+Write it into {{files.rules}}. The loop gives the changed lines to every running agent once; you forward nothing. What concerns one agent only, you write to that agent.

@@ -1,7 +1,7 @@
 """The loop: one process on this machine, without any model. Every turn: submit jobs, draw the pages. Every checks.every_minutes: the checks and the alerts. Every hour: a commit.
 It loads itself again when its own files or agraph.toml have changed and the new version passes a dry turn; otherwise it goes on with the old one and says so."""
 import fcntl, glob, os, sys, time, traceback
-from . import adapters, agents, alerts, draft, edits, gitsave, commands, handover, jobqueue, jobs, notes, overleaf, steps, style, util, wait, web
+from . import adapters, agents, alerts, draft, edits, gitsave, commands, handover, jobqueue, jobs, notes, overleaf, reserved, snapshot, steps, style, util, wait, web
 from .config import NAME, REPO, Project
 DRAW = ('graph', 'studies', 'draft')
 
@@ -15,17 +15,18 @@ def draw(p, say):
 
 def collect(p, now=None):
     """All checks -> what is wrong now, {key: (text, for whom)}. A check that fails is itself an alert."""
-    now = now or time.time(); bad = {}; ops = p.ops(); mine = (ops or {}).get('id')
-    def to(i): return 'main' if i in (mine, 'main') or not mine else 'ops'
+    now = now or time.time(); bad = {}; ops = p.ops(); mine = (ops or {}).get('id'); again = (p.restarter() or {}).get('id')
+    def to(i): return 'main' if i in (mine, again, 'main') or not mine else 'ops'
+    def starter(D, i=None): return 'restart' if again and i != again and not any(x['id'] == again and x['state'] in ('LIMIT', 'STOPPED') for x in D['agents']) else 'main'          # after an interruption or a usage limit
     def check(name, f):
         try: r, L = f(); util.write(p.q(name + '.txt'), '\n'.join(L) + '\n'); return r
         except Exception as e: bad['CHECK ' + name] = (f'CHECK {name} does not run: {e!r} (log: queue/errors.txt)', 'both'); util.append(p.q('errors.txt'), f'{util.utc()} {name}\n{traceback.format_exc()}\n'); return None
     D = check('agents', lambda: agents.look(p, now))
     if D:
         L = D['limit']; words = {'STALLED': 'has ended its turn and nothing will start it again, or has been silent for too long', 'JOBS_ENDED': 'waits only for jobs that have ended', 'STOPPED': 'was interrupted', 'UNKNOWN': 'shows no sign: its program tells nothing and it has not reported itself; has it been started?'}
-        if L and now > (L['resets'] or L['since'] + 5 * 3600): bad['LIMIT'] = (f"LIMIT the usage limit is over and {L['n']} agents are still stopped by it: whom to notify, and with what words, says: agraph notify", 'main')
+        if L and now > (L['resets'] or L['since'] + 5 * 3600): bad['LIMIT'] = (f"LIMIT the usage limit is over and {L['n']} agents are still stopped by it: whom to notify, and with what words, says: agraph notify", starter(D))
         for x in D['agents']:
-            if x.get('name') and x['state'] in words: bad[f"{x['state']} {x['id']}"] = (f"{x['state']} {x['name']} {x['id']} {words[x['state']]}: agraph notify", 'main' if x['state'] == 'STOPPED' and not adapters.of(p, x['id']).can_notify else to(x['id']))
+            if x.get('name') and x['state'] in words: bad[f"{x['state']} {x['id']}"] = (f"{x['state']} {x['name']} {x['id']} {words[x['state']]}: agraph notify", starter(D, x['id']) if x['state'] == 'STOPPED' and not adapters.of(p, x['id']).can_notify else to(x['id']))
         for l in util.read(p.q('agents.txt')).splitlines():
             if l.startswith('ORPHAN'): bad['ORPHAN ' + l.split()[-1] + l.split('task ')[1].split(',')[0]] = (l, 'ops')
         if not L: bad.update(handover.alerts(p, D, now))          # nobody can hand over while all are stopped
@@ -43,6 +44,8 @@ def collect(p, now=None):
     bad.update(jobqueue.alerts(p))
     S = check('style', lambda: (lambda r: (r, [f'{util.utc(now)} {sum(map(len, r.values()))} places'] + [f'{f}: {o}' for f, L in r.items() for o in L]))(style.look(p))) or {}
     for f, o in S.items(): bad['STYLE ' + f] = (f"STYLE {f}: {len(o)} places to look at, for instance {o[0]}: whoever wrote it reads it again as the user would (agraph style {f})", 'ops')
+    try: bad.update(reserved.alerts(p))
+    except Exception as e: bad['CHECK reserved'] = (f'CHECK reserved does not run: {e!r}', 'both')
     try: bad.update(commands.found(p))
     except Exception as e: bad['CHECK commands'] = (f'CHECK commands does not run: {e!r}', 'both')
     for m in (draft, edits, overleaf):
@@ -55,7 +58,7 @@ def collect(p, now=None):
         t = util.load(web.state(p, n), {}).get('refused')
         if t: bad['REFUSED ' + n] = (t, 'ops')
     if ops and (util.age(p.q('waits', 'main.json')) or 1e9) > 90: bad['NOT_WAITING main'] = ('NOT_WAITING the main session is not waiting for alerts: write to it, it starts "agraph wait main" in the background', 'ops')
-    if not ops: bad = {k: (t, 'main') for k, (t, _) in bad.items()}
+    if not ops: bad = {k: (t, 'main' if to in ('ops', 'both') else to) for k, (t, to) in bad.items()}
     return bad
 
 
@@ -79,7 +82,7 @@ def turn(p, last, say):
         try: agents.look(p)
         except Exception as e: say('error agents ' + repr(e)[:150])
         draw(p, say); return 0
-    if time.time() - last >= p['checks.every_minutes'] * 60 - 5: alerts.update(p, collect(p)); last = time.time()
+    if time.time() - last >= p['checks.every_minutes'] * 60 - 5: alerts.update(p, collect(p)); last = time.time(); noted(p, say)
     else: D, _ = agents.look(p); alerts.quickly(p, {} if D['limit'] else handover.alerts(p, D, time.time()))          # the end of an agent is said within one turn
     if p['programs.notify_by_loop'] and not p.paused(): after_limit(p, say); wait.serve(p, util.load(p.q('agents.json'), {}), say)
     jobqueue.turn(p)
@@ -87,6 +90,11 @@ def turn(p, last, say):
         try: m.turn(p, say)
         except Exception as e: say(f"error {m.__name__.split('.')[-1]} {e!r}"[:200])
     draw(p, say); return last
+
+
+def noted(p, say):
+    try: snapshot.write(p)
+    except Exception as e: say('error snapshot ' + repr(e)[:150])
 
 
 def after_limit(p, say):

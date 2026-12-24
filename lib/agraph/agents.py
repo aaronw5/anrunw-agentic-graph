@@ -34,7 +34,7 @@ def look(p, now=None):
 
 
 def seen(p, now=None):
-    from . import handover
+    from . import handover, remind
     from .jobqueue import items
     now = now or time.time(); S = AgentList(p); F = S.facts; jobs = util.load(p.q('state.json'), {}); table = p.table(); share = p['context.share']
     for x in items(p)[0]: jobs.setdefault(x['name'], 'waiting')
@@ -55,13 +55,14 @@ def seen(p, now=None):
         elif f['last'] == 'end': s = 'WAITS' if live or kids else 'JOBS_ENDED' if own else 'STALLED' if q > 300 else 'WORKS'
         elif f['last'] == '': s = 'WAITS' if live or kids else 'UNKNOWN'
         else: s = 'WAITS' if live and S.by[i].name == 'files' else 'WORKS' if q < silent_for(i) else 'STALLED'
-        return dict(id=i, state=s, context=f['full'], silent=None if quiet(i) is None else round(q / 60), summaries=f['summaries'], level=f['level'], program=S.by[i].title if S.by[i].name != 'files' else 'reports itself', loops=[dict(id=w['id'], age=round(w['age'] / 60), jobs=w['jobs']) for w in own], helpers=kids)
+        return dict(id=i, low=bool(f['level'] and S.by[i].deepest and f['level'] >= S.by[i].deepest), state=s, context=f['full'], silent=None if quiet(i) is None else round(q / 60), summaries=f['summaries'], level=f['level'], program=S.by[i].title if S.by[i].name != 'files' else 'reports itself', loops=[dict(id=w['id'], age=round(w['age'] / 60), jobs=w['jobs']) for w in own], helpers=kids)
 
     rows, out = [], []
     for r in table:
         if r['id'] not in F: x = dict(id=r['id'], state='UNKNOWN', context=None, silent=None, summaries=None, level=None, program='', loops=[], helpers=[])
         else: x = state(r['id'])
-        rows.append(dict(x, name=r['name'], file=r['file'], top=p.top(r)))
+        rows.append(dict(x, name=r['name'], file=r['file'])); w, over = handover.waits(p, r['id'])
+        if w and not over and x['state'] in ('UNKNOWN', 'ENDED', 'STALLED'): rows[-1].update(state='WAITS', later=w); out.append(('WAITS', r['name'], r['id'], f'its next agent starts after {w}')); continue
         if r['id'] not in F: out.append(('UNKNOWN', r['name'], r['id'], f"nothing is known of it: is the id right? If it has not been started: agraph prompt \"{r['name']}\"")); continue
         w = ', '.join(f"{l['id']} for {util.hm(l['age'] * 60)}" + (' on ' + ' '.join(l['jobs'][:4]) if l['jobs'] else '') for l in x['loops']) or 'none'
         out.append((x['state'], r['name'], r['id'], f"{'FULL ' if (x['context'] or 0) > share else ''}context {percent(x['context'])}, silent {util.hm(None if x['silent'] is None else x['silent'] * 60)}" + ('' if x['summaries'] is None else f", summarized {x['summaries']} times") + f", wait loops: {w}" + (f", helpers {len(x['helpers'])}" if x['helpers'] else '') + (f", level {x['level']}" if low(rows[-1]) else '')))
@@ -70,7 +71,7 @@ def seen(p, now=None):
     for i in S.agents():          # helpers, reviewers and whatever else nobody wrote into the table
         if i in ids or F[i]['final'] or not (busy(i) or any(w['agent'] == i for w in loops)): continue
         x = state(i)
-        if x['state'] == 'WORKS' or x['loops']: rows.append(dict(x, name='', file='', top=False, what=S.told(i), above=S.above(i)))
+        if x['state'] == 'WORKS' or x['loops']: rows.append(dict(x, name='', file='', what=S.told(i), above=S.above(i)))
     m = state('main') if 'main' in F else dict(state='', context=None, silent=None, summaries=None)
     talk = sorted({(i, to) for i in ['main'] + [x['id'] for x in rows] if i in F for to in F[i]['to'] if to != i and (to == 'main' or to in F)})
     stopped = [x for x in rows if x['state'] == 'LIMIT']; resets = max([F[x['id']]['resets'] or 0 for x in stopped] or [0]) or None
@@ -79,14 +80,14 @@ def seen(p, now=None):
     until = (limit['resets'] or limit['since'] + 5 * 3600) + 60 if limit else 0          # wait loops end only then: a message during the limit would be lost
     if until > now: util.write(p.q('LIMIT'), str(int(until)))
     elif util.read(p.q('LIMIT')): util.write(p.q('LIMIT'), '')
-    util.save(p.q('agents.json'), D); handover.notice(p, D, now)
+    util.save(p.q('agents.json'), D); handover.notice(p, D, now); remind.look(p, D, F, now)
     L = [f"{util.utc(now)} {len(table)} agents, {sum((x['context'] or 0) > share for x in rows if x['name'])} above {share} %, {sum(o[0] in BAD for o in out)} to look at, {len(orphans)} left-over loops"]
     wide = max([22] + [len(o[1]) for o in out]); L += [f'{o[0]:8s} {o[1]:{wide}s} {o[2]} {o[3]}' for o in sorted(out, key=lambda o: ORDER.index(o[0]))]
     L += [f"MAIN     main session: {'FULL ' if (m['context'] or 0) > share else ''}context {percent(m['context'])}" + (' LIMIT' if m['state'] == 'LIMIT' else '')]
     return D, L
 
 
-def low(x): return x.get('level') is not None and x['level'] > (1 if x.get('top') else 2)          # it stands too low: see agents/README.md, "Who starts whom"
+def low(x): return x.get('low')          # so far below the main session that it can start no helpers
 
 
 def to_notify(p, D=None):

@@ -24,6 +24,7 @@ def main(p):
         if lack: note.append(f"hooks missing for {a.title} ({', '.join(lack)}): agraph hooks --install, after the user has agreed. Without them the loop does the work by the clock (docs/AUTOMATION.md)")
     if A and not p.main_ids() and not A[-1].has('main'): bad.append('no main session yet: in it, ' + ('agraph report main working' if A[0].name == 'files' else 'agraph main this, or agraph main <session id>'))
     if A and not p.ops(): note.append('no operations agent in the table: all alerts go to the main session')
+    if A and not p.restarter(): note.append('no Restarter in the table: the main session starts every successor itself (agraph agent add "Restarter (all)" --role restarter)')
     need(shutil.which('git') or not p['git.on'], 'command git is missing')
     if p['git.on']:
         if not os.path.isdir(p.at('.git')): bad.append('no git repository in the project folder: git init (or git.on = false)')

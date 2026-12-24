@@ -5,10 +5,12 @@ Every automatic step is a plain command of `agraph`. The loop (`agraph start`) r
 
 | What | With hooks | Without hooks | Lost without hooks |
 |---|---|---|---|
-| Request to hand over | appears beside the next tool result of the full agent | ends its `agraph wait`, comes with its `agraph report`, or the loop notifies it where a script can | an agent that works for long without waiting hears it later; operations gets the alert PREPARE |
-| Notes file after the conversation was shortened | the main session gets the file at once, other agents a note | the agent reads its file, or runs `agraph reload` | nobody reminds the agent |
+| Request to hand over, repeated until the agent is ready | appears beside the next tool result of the full agent | ends its `agraph wait`, comes with its `agraph report`, or the loop notifies it where a script can | an agent that works for long without waiting hears it later; the Restarter gets the alert PREPARE |
+| Reminder that a notes file is behind, changed lines of the rules file | beside the next tool result | with `agraph report` or at the end of `agraph wait` | an agent that does neither for long hears it later |
+| Notes file after the conversation was shortened | the main session gets the file and the snapshot at once, other agents a note | the agent reads its file, or runs `agraph reload` | nobody reminds the agent |
 | Usage limit | seen at once | seen at the next turn of the loop, from the conversation or from `agraph report "<name>" limit` | up to a turn of the loop |
-| Message to the agents after a limit | the main session gets the list when the user writes | alert LIMIT, `agraph notify`; the loop notifies agents of programs a script can reach | nothing, as long as the main session waits with `agraph wait main` |
+| Message to the agents after a limit | without a Restarter at work, the main session gets the list when the user writes | alert LIMIT, `agraph notify`; the loop notifies agents of programs a script can reach | nothing, as long as the Restarter waits with `agraph wait restart` (without one, the main session with `agraph wait main`) |
+| Snapshot of the main session (`queue/main_snapshot.md`) | written right before the conversation is shortened (Claude Code) and given back afterwards; Codex has no hook before, the file is written again after | written at every check; read it or run `agraph reload` for the notes file | without the hook before, up to a quarter of an hour of the latest events |
 | Start and end of an agent | agents are checked and the pages drawn at once | at the next turn of the loop | up to a turn of the loop |
 | Advice before an agent is started | shown before every start | agents/WHEN_TO_START_AN_AGENT.md, named in the rules | the reminder |
 | Forbidden commands | the command is refused before it runs | a rule; `agraph allowed "<command>"` answers beforehand; a push is found afterwards (alert PUSH) | the refusal. A deletion in a cluster is not found afterwards |
@@ -23,9 +25,21 @@ One process on this machine, without a model. It reads files and the list of pro
 
 - Every turn (`checks.turn_seconds`, 90 seconds): commit if one is due, look at the agents, notify those that can be reached and have something waiting, submit jobs, take over saved changes, do the rounds with Overleaf that are due (every `overleaf.every_minutes`, 10 minutes), draw the pages. While the project is paused or stopped, no change is taken over and nothing goes to or comes from Overleaf.
 - Every `checks.every_minutes` (15 minutes): agents, notes, next steps, jobs, style, remote branches, web copies. Each problem becomes an alert.
-- An alert is written to `queue/alerts.txt` for operations or `queue/alerts_main.txt` for the main session. It is repeated every hour while the problem lasts. After two hours the main session hears of it too, except for alerts about handovers. When the problem is gone, `queue/log.txt` says SOLVED.
+- An alert is written to `queue/alerts.txt` for operations, `queue/alerts_restart.txt` for the Restarter or `queue/alerts_main.txt` for the main session. It is repeated every hour while the problem lasts. After two hours the main session hears of it too, except for alerts about handovers. When the problem is gone, `queue/log.txt` says SOLVED.
 - When its own files or `agraph.toml` change, it tries the new version in a dry turn and loads it only if that works.
 - Without the loop nothing in this table happens. `agraph check` and `agraph status` say so, and every `agraph wait ops` and `agraph wait main` ends with that message.
+
+### Files in queue/
+| File | Holds |
+|---|---|
+| `open.txt`, `log.txt`, `errors.txt` | open alerts, what the loop did, its errors |
+| `alerts.txt`, `alerts_restart.txt`, `alerts_main.txt` | alerts for operations, the Restarter and the main session |
+| `alerts_restart.seen` | how far the Restarter has read |
+| `main_snapshot.md` | the user's last messages, last messages to agents, agents, jobs, latest alerts |
+| `handover/`, `due/` | requests to hand over; rows whose next agent waits for jobs or files |
+| `remind/`, `mail/` | reminders and messages that have not been delivered yet |
+| `opened/` | which job has opened which test data that is kept back, and with which plan; alert PLAN if the plan was changed afterwards |
+| `logs/` | output of local jobs and of agents a script has started |
 
 ### Alerts about drafts
 | Alert | Meaning |
@@ -42,9 +56,11 @@ A hook calls `lib/agraph/hook.sh`, which ends at once when there is nothing to d
 | Kind | Called when | What it does |
 |---|---|---|
 | session | a session starts, is opened again or was shortened | notes file for the main session, a note for an agent |
-| tool | an agent has used a tool | messages, request to hand over |
+| snapshot | the same moment as session | gives the main session `queue/main_snapshot.md`, as a second text |
+| compact | the conversation of the main session is about to be shortened | writes `queue/main_snapshot.md` |
+| tool | an agent has used a tool | messages, request to hand over, reminders about notes and changed rules |
 | written | an agent has written a file the user reads | findings of the style check |
-| prompt | the user has written to the main session | agents to notify |
+| prompt | the user has written to the main session | agents to notify, if no Restarter is at work |
 | spawn | an agent is about to be started | the short rule on starting agents |
 | command | a shell command is about to run | refuses forbidden ones |
 | started, stopped, limit | an agent starts, ends or meets a limit | checks the agents and draws the pages |

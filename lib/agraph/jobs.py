@@ -5,7 +5,7 @@ QUIET no new line in its log for longer than half of its age and at least 30 min
 WAITS has no machine yet          PAUSED suspended"""
 import json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
-from . import util
+from . import reserved, util
 from .config import REPO
 END = re.compile(r'^\[.*\] exit (-?\d+);')
 
@@ -29,7 +29,7 @@ def run(p, n, cmd):
     os.makedirs(p.q('logs'), exist_ok=True); t = time.time()
     with open(logfile(p, n), 'a') as f:
         f.write(f'[{util.utc()}] start; command: {cmd}\n'); f.flush()
-        rc = subprocess.run(['bash', '-c', cmd], cwd=p.root, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONUNBUFFERED='1')).returncode
+        rc = subprocess.run(['bash', '-c', cmd], cwd=p.root, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONUNBUFFERED='1', **reserved.environment(p, n))).returncode
         f.write(f'\n[{util.utc()}] exit {rc}; wall {time.time() - t:.0f}s\n')
     return rc
 

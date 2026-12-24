@@ -11,15 +11,16 @@ Agents are roles, not separate programs. A small project needs only some of them
 | Who | What it does | Who starts it | How long it stays | Where to see it |
 |---|---|---|---|---|
 | You | decide claims, scope and what is submitted | | | |
-| Main session | talks with you, directs the directors | you | the whole project; it is replaced when its context is full | your program; first box of the agents page |
-| Operations | keeps agents, jobs and notes going, solves alerts | main session | the whole project | agents page, left |
+| Main session | talks with you, directs the directors, starts the Restarter, operations, the directors and the agents for all papers | you | the whole project; it is replaced when its context is full | your program; first box of the agents page |
+| Restarter (all) | starts the next agent of a row when one has handed over or ended, or when the jobs it waited for have ended; gets stopped agents going after an interruption or a usage limit | main session | the whole project | agents page, left |
+| Operations | keeps agents, jobs and notes going, solves alerts; starts no successors | main session | the whole project | agents page, left |
 | Director of a paper | judges the results, decides the claim and what is run and written | main session | as long as the paper | agents page, first box of the paper |
 | Writer of a paper | plans the draft, writes it with helpers, checks it, hands it to the director | the director of the paper | one draft or several; between two drafts its box stays and says what it waits for | agents page, "Writer of" and the title |
 | Science agents | one experiment each: plan, jobs, result, description | the director of the paper | until the result is described | agents page, under the director; page of experiments |
 | Page agent | uploads the pages when they have changed | main session | the whole project | agents page, "Other agents" |
 | Helpers | one task: text, figures, appendix or style of a draft, a check, a review | the agent that needs them | minutes to hours | agents page, under that agent while they work ("Helper: text"), afterwards in the list of every agent |
 
-A new agent is started by the one it works for. An agent whose context is full is replaced by a fresh one with the same role, which reads its notes file and goes on: the operations agent starts it, for the operations agent itself, the directors and the writers the main session. It keeps working for the same agent as before.
+A new agent is started by the one it works for: the Restarter, operations, the directors and agents for all papers by the main session, science agents and the writer by the director of their paper, helpers by the agent that needs them. An agent that is full or has ended is followed by a fresh one with the same role, which reads its notes file and goes on. The Restarter starts it, for every row but its own; the successor of the Restarter comes from the main session. The successor works for the same agent as its predecessor, whoever started it. Without a Restarter the main session does all of this.
 
 An agent that was started by another agent may be missing in the list your own program shows. The agents page (`pages/agents/index.html`) shows all of them, also those that have finished.
 
@@ -30,6 +31,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 - several real agents working together on a project, for hours or days
 - a real agent that hands over to a successor when it is asked to
 - a real usage limit
+- the hooks before a conversation is shortened and for the second text after it, in a real session of Claude Code or Codex CLI
 - anything with the real Codex CLI
 - jobs on a real Kubernetes cluster with the present version
 - uploading the pages, and a page agent
@@ -57,6 +59,14 @@ What was seen in the real Claude Code sessions:
 - The style check answered after a description had been written, and the rule on starting agents appeared before an agent was started.
 - Claude Code also loaded `AGENTS.md` by itself, so the agent had the rules twice. That costs some context and does no other harm.
 - Two hooks had nothing to do and are untried: the one at a usage limit, and the one that lists stopped agents when you write again.
+
+**The private project this tool comes from** uses its own scripts and Claude Code, not the code in this repository. There, in daily use:
+- A Restarter started successors many times.
+- After a usage limit of several hours it notified the stopped agents.
+- The main session got two texts back after its conversation was shortened, twice. Before the second text existed, one long text was cut off by the program three times.
+- Two faults showed, which the text of the role now covers: a new agent does not know its own id and entered a wrong one, and a row had meanwhile been set to wait for a job.
+
+What this repository has for the Restarter, the reminders, the changed rules, the snapshot of the main session and the test data that is kept back has only run in its tests, with invented conversations.
 
 **Kubernetes:** use nothing older than commit 61c9457. Before it, a project without a label for its jobs ran read-only commands in pods that were not its own.
 

@@ -10,3 +10,10 @@ SECRET = [(n, re.compile(p)) for n, p in {
 
 
 def secret(b): return [n for n, p in SECRET if p.search(b)]
+
+
+def hidden(text):
+    """A text without anything that looks like a password or key"""
+    b = text.encode(errors='replace')
+    for n, p in SECRET: b = p.sub(b'(left out: looks like a key)', b)
+    return b.decode(errors='replace')
