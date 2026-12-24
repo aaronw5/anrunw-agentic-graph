@@ -58,7 +58,7 @@ What was seen in the real Claude Code sessions:
 
 **Kubernetes:** use nothing older than commit 61c9457. Before it, a project without a label for its jobs ran read-only commands in pods that were not its own.
 
-**Tests:** on 24 December 2026 all 91 passed on macOS in 5 minutes, with commit 45a8211. In the complete run before that, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
+**Tests:** on 24 December 2026 all 135 passed on macOS in a fresh copy, with commit a7cdacd. In an earlier complete run, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
 
 ## Install
 You need Python 3.11 or newer and git. There are no other packages. The pages of drafts also need tectonic or latexmk, and poppler. It has been run on macOS only; Linux should work and has not been tried.
