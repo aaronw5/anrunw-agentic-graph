@@ -123,7 +123,7 @@ class Alerts(Base):
     def test_repeated_and_escalated(self):
         t = time.time(); a = lambda m: alerts.update(self.p, {'X 1': ('X one', 'ops')}, t + 60 * m); n = lambda f: self.x.read(f'queue/{f}.txt').count('X one'); a(0); a(15); self.assertEqual(n('alerts'), 1); a(60); self.assertEqual((n('alerts'), n('alerts_main')), (2, 0)); a(121); self.assertEqual((n('alerts'), n('alerts_main')), (3, 1))
     def test_git_and_copy(self):
-        x = self.x; g = self.p.q('git.json'); self.solved('GIT', lambda: util.save(g, dict(since=time.time() - 5 * 3600, error='x')), lambda: x.agraph('save')); backup(x, 'copy'); self.p = Project(x.root); s = util.load(g, {}); s['since'] = time.time() - 3 * 86400; util.save(g, s); self.has(self.check(), 'COPY'); x.agraph('backup', ok=0); self.hasnot(self.check(), 'COPY')
+        x = self.x; g = self.p.q('git.json'); self.touch('STATE.md', 2); self.solved('GIT', lambda: util.save(g, dict(since=time.time() - 5 * 3600, error='x')), lambda: x.agraph('save')); backup(x, 'copy'); self.p = Project(x.root); s = util.load(g, {}); s['since'] = time.time() - 3 * 86400; util.save(g, s); self.has(self.check(), 'COPY'); x.agraph('backup', ok=0); self.hasnot(self.check(), 'COPY')
     def test_large_and_secret(self):
         x = self.x; old = time.time() - 100; x.write('data/big.csv', 'x' * 1_200_000, old); x.write('code/key.py', 'k = "gh' + 'p_' + 'b' * 36 + '"', old); x.agraph('save'); b = self.check(); self.has(b, 'LARGE data/big.csv'); self.has(b, 'SECRET code/key.py'); t = subprocess.run(['git', '-C', x.root, 'ls-files'], capture_output=True, text=True).stdout; self.assertNotIn('key.py', t); self.assertNotIn('big.csv', t)
         x.write('git_left_out.txt', 'data/big.csv\n'); x.write('code/key.py', 'k = 1\n', old); x.agraph('save'); b = self.check(); self.hasnot(b, 'LARGE'); self.hasnot(b, 'SECRET')
@@ -224,6 +224,7 @@ elif a[0] == 'logs': print('2030-01-01T00:00:00Z a line')
 
 
 class Copies(Base):
+    def test_backup_before_the_first_commit(self): x, p = self.project('none'); backup(x, '../copy'); self.assertIn('nothing has been committed', x.agraph('backup', ok=0))
     def test_commit_and_backup_can_be_restored(self):
         x, p = self.project('none'); backup(x, '../copy'); old = time.time() - 100
         for d, _, fs in os.walk(x.root):
