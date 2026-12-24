@@ -90,7 +90,7 @@ def backup(p, full=False):
     with open(p.q('backup.lock'), 'a') as lock:
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: return 1, 'a backup is already running'
-        if util.sh(['git', '-C', p.root, 'rev-parse', '--verify', '-q', 'HEAD'])[0]: return 0, 'nothing has been committed yet, so there is nothing to copy (files are committed when they have not changed for a minute)'
+        if util.sh(['git', '-C', p.root, 'rev-parse', '--verify', '-q', 'HEAD'])[0]: return 0, f'nothing has been committed yet, so there is nothing to copy (agraph save commits files that have not changed for {QUIET} seconds)'
         bf = p.q('backup.json'); s = util.load(bf, {})
         def note(**k): g = util.load(p.q('git.json'), {}); g.update(k); util.save(p.q('git.json'), g)
         try:
