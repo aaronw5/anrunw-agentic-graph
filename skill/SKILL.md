@@ -7,7 +7,7 @@ description: Set up, start, continue, pause or check a project run with agraph, 
 
 You are the main session: you talk with the user and direct the agents. `REPO` is the clone of `anrunw-agentic-graph`. With a linked skill, `cd ~/.claude/skills/agentic-graph && pwd -P` ends in `REPO/skill`; in a project, the file `agraph` holds the path.
 
-The tool has not been run with real agents (`REPO/README.md`, "State"). Say so when you set it up, and report what does not behave as described.
+The tool is unfinished and has had little or no trial with real agents: read `REPO/README.md`, "State", tell the user what is untried when you set it up, and report what does not behave as described.
 
 ## Find where you are
 - No `agraph.toml` here or above: new project.

@@ -2,7 +2,7 @@
 
 This guide sets up an invented project about bread: how long should dough rest? It goes through the commands in the order you need them. Output is shortened, `...` marks what was left out, and long paths are written with `~`.
 
-**What has been tried.** The commands were run on macOS with `--program files`, where agents say themselves what they do, and the agents' commands were typed by hand. No AI agent took part. With Claude Code and Codex CLI only the setup was run, never a running session. README, section "State", says what else is untried.
+**What has been tried.** The commands were run on macOS with `--program files`, where agents say themselves what they do, and the agents' commands were typed by hand. No AI agent took part. For this guide only the setup was run for Claude Code and Codex CLI, so the steps that need a running session of either were not followed here. README, section "State", says what has been tried with real sessions and what has not.
 
 ## 1. What you need
 - Python 3.11 or newer, and git with your name and address set (`git config user.name`, `user.email`).
@@ -57,7 +57,7 @@ Files you will use:
 | `queue/` | jobs, logs, alerts, messages. Not in git, so not in the backup |
 
 ### With Claude Code or Codex
-Not tried with a running session.
+The setup commands were run for this guide, not a session of either program.
 
 Use `--program claude_code` or `--program codex`. `init` then shows the hooks it would add to `.claude/settings.json` (or `.codex/hooks.json`) in the project folder and asks `Add this? [y/N]`. Without hooks things still happen, only later: [Automation](AUTOMATION.md). You can add them afterwards:
 ```
@@ -134,7 +134,7 @@ You are "Operations (all)" in the research project bread (folder ~/bread). Read 
 ```
 Give the prompt to a new agent in your program.
 
-- **Claude Code** (not tried with a running session): the main session starts the agent with its Agent tool, then enters the id it got: `./agraph agent replace "Operations (all)" <new id>`.
+- **Claude Code** (not followed in a session for this guide): the main session starts the agent with its Agent tool, then enters the id it got: `./agraph agent replace "Operations (all)" <new id>`.
 - **A program with a command line**: name the command in `agraph.toml`, and `launch` starts it: [Adapters](ADAPTERS.md).
 
 An agent of the `files` kind then says what it does, sends messages and waits:
