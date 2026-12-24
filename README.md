@@ -1,31 +1,44 @@
 # anrunw-agentic-graph
-A command, `agraph`, that keeps a research project running in which several AI agents work together on experiments and papers. A process on your machine submits jobs, checks the agents and their notes, raises alerts, commits every hour, and draws a page that shows what each agent is doing. This process uses no AI model.
+A command, `agraph`, that keeps a research project running in which several AI agents work together on experiments and papers. A process on your machine submits jobs, checks the agents and their notes, raises alerts, commits every hour, and draws web pages: one shows what each agent is doing, and one for each paper shows its experiments. This process uses no AI model.
 
 Each agent keeps a file from which a fresh agent can go on. When an agent has used most of its context, `agraph` asks it to hand over at a moment it chooses.
 
 It is meant for people who run agents for days on one project and want to see what they do. For a single agent and a short task it is too much.
 
 ## State
-**Unfinished.** As of 24 December 2026.
+As of 24 December 2026. All parts described here exist, but no real research project has been run with this version from beginning to end. Expect faults.
 
-Missing or not working:
-- The page of experiments. Only the page of the agents is drawn.
-- A guide from an empty folder to a finished project, and a skill file. There are texts on automation, adapters, figures and writing.
-- A trial with real agents. So far there have been only tests and an invented example:
+**Not tried:**
+- several real agents working together on a project, for hours or days
+- a real agent that hands over to a successor when it is asked to
+- a real usage limit
+- anything with the real Codex CLI
+- jobs on a real Kubernetes cluster with the present version
+- uploading the pages, and a page agent
+- Linux
 
-| Part | Tried with |
+**Tried:**
+
+| Part | With what |
 |---|---|
-| Loop, queue, alerts, handover, commits, copies, page of the agents | an invented project with small jobs on one machine |
-| Claude Code | invented conversations in the form Claude Code writes. The hooks were called with invented events, never by a running session |
+| Loop, queue, alerts, requests to hand over, commits, copies | an invented project with small jobs on one machine, and invented conversations of agents |
+| Pages of the agents and of the experiments | the same project. The pages were looked at in Chrome, and a page served from this machine took over a changed experiment. [How experiments are described](docs/EXPERIMENTS.md) |
+| Hooks of Claude Code | two short real sessions of version 2.1.357 with a small model, each with one background agent; one of them was opened again and compacted |
 | Codex CLI | invented conversations and a replacement for its command, written from the documentation and source of version 0.154.0 |
-| Any other program | tests in which commands play the agent that reports itself |
+| Any other program | typed reports, and tests in which commands play the agent |
 | Kubernetes | a replacement for `kubectl` |
+
+What was seen in the real Claude Code sessions:
+- The main session got its notes file at the start, when it was opened again and after it was compacted.
+- The agent got the rules at its start, a message from the main session and, in the other session, a request to hand over beside a tool result. For this trial the limit was set to 1 % of the context. The agent had been told not to follow the request.
+- `git push` was refused. In the first session it was not, because the loop had never run in that project; this is repaired.
+- The style check answered after a description had been written, and the rule on starting agents appeared before an agent was started.
+- Claude Code also loaded `AGENTS.md` by itself, so the agent had the rules twice. That costs some context and does no other harm.
+- Two hooks had nothing to do and are untried: the one at a usage limit, and the one that lists stopped agents when you write again.
 
 **Kubernetes:** use nothing older than commit 61c9457. Before it, a project without a label for its jobs ran read-only commands in pods that were not its own.
 
-**Tests:** on 24 December 2026 all 84 ran to the end on macOS in 7 minutes: 83 passed, and one is marked as an expected failure (the page of experiments). In the first whole run on the same day four others had failed; the faults were in the tests and are repaired.
-
-**Never tried:** hooks in a running Claude Code session, anything with the real Codex, and jobs on a real Kubernetes cluster with the present version.
+**Tests:** on 24 December 2026 all 91 passed on macOS in 5 minutes, with commit 45a8211. In the complete run before that, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
 
 ## Install
 You need Python 3.11 or newer and git. There are no other packages. It has been run on macOS only; Linux should work and has not been tried.
@@ -35,11 +48,11 @@ cd anrunw-agentic-graph
 ```
 
 ## Example
-An invented project about bread with two papers. It runs two short jobs and draws the page:
+An invented project about bread with two papers. It runs two short jobs and draws the pages:
 ```
 python3 example/run.py bread
 ```
-The folder `bread` must be empty or not exist. Then open `bread/pages/agents/index.html`.
+The folder `bread` must be empty or not exist. Then open `bread/pages/agents/index.html`; it has links to the pages of experiments.
 
 ## First commands
 ```
