@@ -62,7 +62,8 @@ def say(r):
 
 
 def start(p):
-    from . import loop
+    from . import jobs, loop
+    if jobs.refusal(p): return 1, jobs.refusal(p)
     busy, f = loop.running(p)
     if busy: return 0, 'the loop is already running'
     f.close(); subprocess.Popen([sys.executable, os.path.join(REPO, 'agraph'), '--project', p.root, '_loop'], cwd=p.root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(p.q('errors.txt'), 'a'), start_new_session=True)

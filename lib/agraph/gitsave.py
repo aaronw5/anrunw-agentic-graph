@@ -106,8 +106,9 @@ def backup(p, full=False):
                 with open(to, 'rb') as h: got = hashlib.md5(h.read()).hexdigest()
             else:
                 k = p['jobs.kubernetes']
-                if jobs.incomplete(p) or not k['helper']: raise RuntimeError('nothing was sent to the cluster; agraph.toml lacks ' + ', '.join(jobs.incomplete(p) or ['jobs.kubernetes.helper']))
-                c = [k['kubectl'], '-n', k['namespace'], 'exec', '-i', k['helper'], '--', 'sh', '-c']
+                a = ['exec', '-i', k['helper'], '--', 'sh', '-c']; why = 'jobs.kubernetes.helper is empty' if not k['helper'] else jobs.forbidden(p, *a)
+                if why: raise RuntimeError(why)
+                c = [k['kubectl'], '-n', k['namespace'], *a]
                 r = subprocess.run(c + [f"set -e; set -C; mkdir -p '{place}'; cd '{place}'; cat > {name}"], input=b, capture_output=True, timeout=1800)          # set -C: no file is overwritten
                 if r.returncode: raise RuntimeError(r.stderr.decode(errors='replace')[-200:])
                 got = (jobs.helper(p, f"cd '{place}' && md5sum {name}")[1].split() or [''])[0]

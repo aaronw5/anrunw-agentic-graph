@@ -175,14 +175,28 @@ class Jobs(Base):
     def test_order_priority_and_room(self): x, p = self.project(); x.write('queue/1_a.txt', 'job a1 : sleep 3\njob a2 : sleep 3\njob a3 : true\n'); jobqueue.turn(p); self.assertEqual(util.load(p.q('state.json'), {}), {'a1': 'submitted', 'a2': 'submitted'})
     def test_own_launcher(self):
         x, p = self.project(); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[[jobs.launcher]]\npattern = \'^(?:A=1 )?\\./go\\.sh (?P<name>[a-z0-9-]+) .+$\'\nfolder = "code"\n\n[context]')); x.write('code/go.sh', '#!/bin/sh\n[ -e full ] && echo "10 jobs already running" && exit 1\necho "job $1 created"\n'); os.chmod(x.root + '/code/go.sh', 0o755); x.write('queue/1_o.txt', "A=1 ./go.sh mine 'x'\n"); p = Project(x.root); x.write('code/full', ''); jobqueue.turn(p); self.assertNotIn('mine', util.load(p.q('state.json'), {})); os.rename(x.root + '/code/full', x.root + '/code/empty'); jobqueue.turn(p); self.assertEqual(util.load(p.q('state.json'), {})['mine'], 'submitted')
-    @unittest.skipUnless(os.environ.get('AGRAPH_TEST_CLUSTER') == 'stand-in', 'uses the name kubectl: only after a second person has read jobs.kube, jobs.incomplete and tests/nothing_real.py')
     def test_nothing_is_said_to_a_cluster_before_the_settings_are_complete(self):
         """Without a label the jobs of other people would be taken for ours."""
         x, p = self.project('kubernetes'); calls = os.path.join(nothing_real.BIN, 'calls'); before = util.read(calls); x.write('queue/1_c.txt', 'job c1 : true\n'); x.agraph('check'); x.agraph('checks'); jobqueue.turn(p); jobs.look(p); x.agraph('shell', 'start', 'a'); self.assertEqual(util.read(calls), before)
         t = x.read('agraph.toml')
         for lack in ('namespace', 'prefix', 'label'): x.write('agraph.toml', t + '\n[jobs.kubernetes]\n' + ''.join(f'{k} = "{v}"\n' for k, v in (('namespace', 'kitchen'), ('prefix', 'bread-'), ('label', 'study=bread')) if k != lack)); q = Project(x.root); self.assertEqual(jobs.incomplete(q), ['jobs.kubernetes.' + lack]); self.assertIn('nothing was sent', jobs.kube(q, 'get', 'pods')[2]); self.assertIn(lack + ' is missing', x.agraph('check'))
         self.assertEqual(util.read(calls), before)
-    @unittest.skipUnless(os.environ.get('AGRAPH_TEST_CLUSTER') == 'stand-in', 'uses the name kubectl: only after a second person has read jobs.kube, jobs.incomplete and tests/nothing_real.py')
+    def test_backup_through_the_cluster_asks_first(self):
+        x, p = self.cluster(); x.write('agraph.toml', x.read('agraph.toml').replace('kind = "none"                 # "folder"', 'kind = "kubernetes" #').replace('place = ""', 'place = "/copy"')); old = time.time() - 100; os.utime(x.root + '/STATE.md', (old, old)); x.agraph('save'); end = time.time() + 20; t = x.agraph('backup')
+        while 'already running' in t and time.time() < end: time.sleep(.3); t = x.agraph('backup')          # the save has started one itself
+        self.assertIn('helper is empty', t); self.assertNotIn(' exec ', x.read('cluster_state/calls'))
+    def test_the_loop_does_not_start_without_a_label(self):
+        x, p = self.project('kubernetes'); x.write('agraph.toml', x.read('agraph.toml') + '\n[jobs.kubernetes]\nnamespace = "kitchen"\nprefix = "bread-"\n')
+        for c in ('start', '_loop', '_turn', '_dry'): t = x.agraph(c, ok=1); self.assertIn('jobs.kubernetes.label is empty', t); self.assertNotIn('Traceback', t)
+        self.assertIsNone(util.age(p.q('alive'))); x.agraph('status', ok=0)
+    def test_a_pod_is_entered_only_with_our_name_and_our_label(self):
+        x, p = self.cluster(); calls = lambda: [l for l in x.read('cluster_state/calls').splitlines() if ' exec ' in l or ' top ' in l or ' logs ' in l]
+        for n, label in (('bread-mine-abcde', 'study=bread'), ('bread-theirs-abcde', 'study=soup'), ('bread-bare-abcde', ''), ('other-pod-abcde', 'study=bread')): x.write(f'cluster_state/{n}.pod', label)
+        for n in ('bread-theirs-abcde', 'bread-bare-abcde', 'other-pod-abcde', 'bread-gone-abcde', '--all'):
+            for c in (('exec', n, '--', 'ls'), ('exec', '-i', n, '--', 'ls'), ('top', 'pod', n), ('logs', n)): self.assertEqual(jobs.kube(p, *c)[0], 1, (n, c)); self.assertIn('nothing was sent', jobs.kube(p, *c)[2])
+        self.assertEqual(calls(), []); self.assertIn('never sends', jobs.kube(p, 'delete', 'pod', 'bread-mine-abcde')[2]); self.assertEqual(jobs.kube(p, 'exec', 'bread-mine-abcde', '--', 'ls')[0], 0); self.assertEqual(len(calls()), 1); self.assertNotIn('delete', x.read('cluster_state/calls'))
+    def cluster(self):
+        x, p = self.project('kubernetes'); k = x.root + '/kubectl'; x.write('kubectl', KUBECTL.replace('PYTHON', sys.executable)); os.chmod(k, 0o755); x.write('agraph.toml', x.read('agraph.toml') + f'\n[jobs.kubernetes]\nkubectl = "{k}"\nprefix = "bread-"\nlabel = "study=bread"\nnamespace = "kitchen"\n'); os.makedirs(x.root + '/cluster_state'); return x, Project(x.root)
     def test_cluster(self):
         """kubectl is a script that keeps jobs in a folder."""
         x, p = self.project('kubernetes'); k = x.root + '/kubectl'; x.write('kubectl', KUBECTL.replace('PYTHON', sys.executable)); os.chmod(k, 0o755); x.write('agraph.toml', x.read('agraph.toml').replace('at_once = 2', 'at_once = 2\nsettle_seconds = 0') + f'\n[jobs.kubernetes]\nkubectl = "{k}"\nprefix = "bread-"\nlabel = "study=bread"\nnamespace = "kitchen"\n'); p = Project(x.root); os.makedirs(x.root + '/cluster_state'); S = lambda: util.load(p.q('state.json'), {})
@@ -201,7 +215,9 @@ if a[0] == 'create':
     if n in N: sys.exit('already exists')
     open(f'{d}/{n}.yaml', 'w').write(t); print(f'job.batch/{n} created')
 elif a[:2] == ['get', 'jobs']: print(json.dumps(dict(items=[dict(metadata=dict(name=n), spec={}, status={done(n): 1} if done(n) else dict(active=1)) for n in N])))
-elif a[:2] == ['get', 'pods']: print(json.dumps(dict(items=[] if 'interactive' in a[3] else [dict(metadata=dict(name=n + '-abcde', creationTimestamp=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), labels={'job-name': n}), status=dict(phase='Running'), spec=dict(containers=[{}])) for n in N if not done(n)])))
+elif a[:2] == ['get', 'pods']: print(json.dumps(dict(items=[] if 'interactive' in a[3] else [dict(metadata=dict(name=n + '-abcde', creationTimestamp=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), labels={'job-name': n, 'study': 'bread'}), status=dict(phase='Running'), spec=dict(containers=[{}])) for n in N if not done(n)])))
+elif a[0] == 'get':
+    f = f'{d}/{a[2]}.pod'; label = open(f).read() if os.path.exists(f) else 'study=bread' if a[2] in N or a[2][:-6] in N else sys.exit('NotFound'); print(json.dumps(dict(metadata=dict(name=a[2], labels=dict([label.split('=')] if label else [])))))
 elif a[0] == 'top': print(a[2], '900m', '10Mi')
 elif a[0] == 'logs': print('2030-01-01T00:00:00Z a line')
 '''

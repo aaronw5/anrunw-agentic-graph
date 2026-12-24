@@ -40,10 +40,37 @@ def incomplete(p):
     k = p['jobs.kubernetes']; return [f'jobs.kubernetes.{x}' for x, ok in (('namespace', k['namespace']), ('prefix', k['prefix']), ('label', re.fullmatch(r'[\w./-]+=[\w.-]+', k['label']))) if not ok]
 
 
+def refusal(p):
+    """Why the loop does not start with these settings, or ''"""
+    lack = incomplete(p) if p['jobs.kind'] == 'kubernetes' else []
+    return f'The loop does not start: jobs.kind is "kubernetes", but {", ".join(lack)} {"is" if len(lack) == 1 else "are"} empty or wrong in agraph.toml. Without them the jobs of this project cannot be told from those of other people.' if lack else ''
+
+
+def forbidden(p, *a):
+    """'' if this command may be sent to the cluster, else why nothing is sent. kube() asks it, and gitsave.py, which sends a file."""
+    if p['jobs.kind'] != 'kubernetes' and not p['jobs.kubernetes.helper'] or incomplete(p): return 'nothing was sent to the cluster; agraph.toml lacks ' + (', '.join(incomplete(p)) or 'jobs.kind = "kubernetes"')
+    if a[0] not in ('get', 'create', 'exec', 'top', 'logs'): return f'the shell never sends "{a[0]}" to a cluster'
+    return foreign(p, a, lambda *b: send(p, *b)) if a[0] in ('exec', 'top', 'logs') else ''
+
+
+def send(p, *a, t=60, data=None): k = p['jobs.kubernetes']; return util.sh([k['kubectl'], '-n', k['namespace']] + list(a), t, data)          # only for the two functions beside it
+
+
 def kube(p, *a, t=60, data=None):
     """Every word to the cluster goes through here."""
-    if p['jobs.kind'] != 'kubernetes' and not p['jobs.kubernetes.helper'] or incomplete(p): return 1, '', 'nothing was sent to the cluster; agraph.toml lacks ' + (', '.join(incomplete(p)) or 'jobs.kind = "kubernetes"')
-    k = p['jobs.kubernetes']; return util.sh([k['kubectl'], '-n', k['namespace']] + list(a), t, data)
+    why = forbidden(p, *a); return (1, '', why) if why else send(p, *a, t=t, data=data)
+
+
+def foreign(p, a, send):
+    """Asked right before every command that concerns one pod or job: '' if it is ours, by its name and by its label, else why nothing is sent. The helper pod is named in agraph.toml by the user."""
+    k = p['jobs.kubernetes']; n = next((x for x in a[2 if a[0] == 'top' else 1:] if not x.startswith('-')), '')
+    if a[0] == 'exec' and k['helper'] and n == k['helper']: return ''
+    kind, _, bare = n.rpartition('/')
+    if not bare.startswith(k['prefix']): return f'{n or "(no name)"} is not ours: its name does not begin with {k["prefix"]}; nothing was sent'
+    key, _, value = k['label'].partition('='); rc, o, _ = send('get', kind or 'pod', bare, '-o', 'json')
+    try: mine = rc == 0 and ((json.loads(o).get('metadata') or {}).get('labels') or {}).get(key) == value
+    except ValueError: mine = False
+    return '' if mine else f'{n} does not show the label {k["label"]}, so it is not taken for ours; nothing was sent'
 
 
 def ours(p, pods): x = p['jobs.kubernetes.prefix']; return [o for o in pods if o['metadata']['name'].startswith(x)]          # the label chooses, the prefix must agree

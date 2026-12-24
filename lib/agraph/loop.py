@@ -93,6 +93,7 @@ def wake(p, say):
 
 
 def main(p, once=False):
+    if jobs.refusal(p): sys.exit(jobs.refusal(p))
     busy, lock = running(p)
     if busy: sys.exit('the loop of this project is already running; nothing was started')
     say = lambda t: jobqueue.log(p, t); mine = version(p); mem = util.load(p.q('loop.json'), {}); last = mem.get('last', 0) if os.environ.pop('AGRAPH_AGAIN', '') else 0
@@ -121,5 +122,6 @@ def alerts_line(p, o): util.append(p.q('alerts.txt' if p.ops() else 'alerts_main
 def dry(p):
     """What a changed version must be able to do before it takes over: all checks, without an alert and without a job."""
     import importlib
+    if jobs.refusal(p): sys.exit(jobs.refusal(p))          # a running loop then goes on with its old settings
     agents.look(p); notes.look(p); steps.look(p); jobqueue.items(p); collect(p)
     for m in DRAW: importlib.import_module('agraph.' + m)
