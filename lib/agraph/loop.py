@@ -104,6 +104,7 @@ def main(p, once=False):
         was = p.paused(); end = time.time() + (30 if was else p['checks.turn_seconds'])
         while time.time() < end:
             time.sleep(2)
+            if not os.path.exists(p.at(NAME)) and not os.path.isdir(p.root): return          # the project folder is gone
             if os.path.exists(p.q('STOP_LOOP')): os.replace(p.q('STOP_LOOP'), p.q('STOP_LOOP.last')); say('loop ended'); return
             if p.paused() != was: break          # the switch works at once
         try: v = version(p)

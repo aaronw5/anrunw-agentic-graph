@@ -35,8 +35,18 @@ def run(p, n, cmd):
 
 
 # ---- cluster
+def incomplete(p):
+    """Without these three the shell could not tell the jobs of this project from those of other people, so it says nothing to the cluster."""
+    k = p['jobs.kubernetes']; return [f'jobs.kubernetes.{x}' for x, ok in (('namespace', k['namespace']), ('prefix', k['prefix']), ('label', re.fullmatch(r'[\w./-]+=[\w.-]+', k['label']))) if not ok]
+
+
 def kube(p, *a, t=60, data=None):
-    k = p['jobs.kubernetes']; return util.sh([k['kubectl']] + (['-n', k['namespace']] if k['namespace'] else []) + list(a), t, data)
+    """Every word to the cluster goes through here."""
+    if p['jobs.kind'] != 'kubernetes' and not p['jobs.kubernetes.helper'] or incomplete(p): return 1, '', 'nothing was sent to the cluster; agraph.toml lacks ' + (', '.join(incomplete(p)) or 'jobs.kind = "kubernetes"')
+    k = p['jobs.kubernetes']; return util.sh([k['kubectl'], '-n', k['namespace']] + list(a), t, data)
+
+
+def ours(p, pods): x = p['jobs.kubernetes.prefix']; return [o for o in pods if o['metadata']['name'].startswith(x)]          # the label chooses, the prefix must agree
 
 
 def fill(p, template, x):
@@ -132,7 +142,7 @@ def look(p):
             cpu = sum(float(a[1]) for a in (l.split() for l in util.sh(['ps', '-axo', 'pgid,pcpu'])[1].splitlines()[1:]) if len(a) == 2 and a[0] == str(r['pid']))
             out.append(dict(name=n, age=round(t), gpu=0, cpu=f'{cpu / 100:.1f}', quiet=round(q), last=last(util.read(logfile(p, n)))[:90], mark=' '.join(['IDLE'] * (t > limit and cpu < 5) + ['QUIET'] * (q > max(30, t / 2))) or 'ok'))
     elif p['jobs.kind'] == 'kubernetes':
-        k = p['jobs.kubernetes']; pods = json.loads(kube(p, 'get', 'pods', '-l', k['label'], '-o', 'json')[1] or '{"items":[]}')['items']
+        k = p['jobs.kubernetes']; pods = ours(p, json.loads(kube(p, 'get', 'pods', '-l', k['label'], '-o', 'json')[1] or '{"items":[]}')['items'])
         name = lambda o: (o['metadata'].get('labels', {}).get('job-name') or re.sub(r'-[a-z0-9]{5}$', '', o['metadata']['name'])).removeprefix(k['prefix'])
         pods = [o for o in pods if o['status'].get('phase') in ('Running', 'Pending') and 'deletionTimestamp' not in o['metadata'] and o['metadata'].get('labels', {}).get('session') != 'interactive']; T = tails(p, [name(o) for o in pods if o['status']['phase'] == 'Running'])
         def one(o):
@@ -153,7 +163,7 @@ def look(p):
 def shell(p, a):
     k = p['jobs.kubernetes']; key = k['prefix'] + 'i-'; name = a[1] if len(a) > 1 else ''
     if p['jobs.kind'] != 'kubernetes': return 1, 'interactive pods need jobs.kind = "kubernetes"; on this machine simply run the command'
-    P = [(o['metadata']['name'], o['status'].get('phase')) for o in json.loads(kube(p, 'get', 'pods', '-l', k['label'] + ',session=interactive', '-o', 'json')[1] or '{"items":[]}')['items']]
+    P = [(o['metadata']['name'], o['status'].get('phase')) for o in ours(p, json.loads(kube(p, 'get', 'pods', '-l', k['label'] + ',session=interactive', '-o', 'json')[1] or '{"items":[]}')['items'])]
     live = [n for n, s in P if s in ('Running', 'Pending')]; mine = next((n for n in live if n.startswith(f'{key}{name}-')), None)
     if a[0] == 'list': return 0, '\n'.join(live) or 'none open'
     if not re.fullmatch(r'[a-z0-9-]+', name): return 1, 'usage: agraph shell start|run|stop <agent, lowercase> [command]   agraph shell list'

@@ -75,12 +75,13 @@ def say(p, what, name, note=''):
     return 0, f"{r['name']}: {what}" + ('. A successor will be started from ' + r['file'] if what == 'ready' and i != 'main' else '')
 
 
-def prompt(p, r):
+def prompt(p, r, a=None, successor=True):
     """The text an agent of the table is started with, the first one and every successor."""
-    a = f'{p.root}/agraph'; new = not re.fullmatch(r'\?*|-', r['id']) and r['id'] != 'none'
-    return (f"You are \"{r['name']}\" in the research project {p['project.name']} (folder {p.root})" + (f", successor of {r['id']}" if new else '') + f". Read {p['folders.restart']}/README.md, {p['files.rules']} and your restart file {r['file']}, and go on from its section Next. "
-            f"The command of the project is {a}; {a} help lists what it can do. What the restart file names under Closed stays closed. Keep the restart file up to date after every step. "
-            f"Your report, at the end or when you hand over: what failed first, then what was found, with the files.")
+    cmd = f'{p.root}/agraph'
+    own = (f" Nobody sees what you do unless you say it: run {cmd} report \"{r['name']}\" working when you begin and after every step (add --context <per cent> if you can see how full your context is), waiting before a wait, done at the very end. It also prints the messages for you." if a and a.name == 'files' else '')
+    return (f"You are \"{r['name']}\" in the research project {p['project.name']} (folder {p.root})" + (f", successor of {r['id']}" if successor else '') + f". Read {p['folders.restart']}/README.md, {p['files.rules']} and your restart file {r['file']}, and go on from its section Next. "
+            f"The command of the project is {cmd}; {cmd} help lists what it can do. What the restart file names under Closed stays closed. Keep the restart file up to date after every step. "
+            f"Your report, at the end or when you hand over: what failed first, then what was found, with the files.{own}")
 
 
 def alerts(p, D, now):

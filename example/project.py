@@ -65,9 +65,9 @@ os.makedirs(f'experiments/results/{name}', exist_ok=True); json.dump(rows, open(
 def build(folder, jobs='local', session=SESSION):
     """The project in the middle of its work: two papers, seven agents, one of them replaced before, helpers, jobs, a scored study with a failed prediction."""
     x = Example(folder, session)
-    r = subprocess.run([sys.executable, os.path.join(REPO, 'agraph'), 'init', x.root, '--name', 'bread', '--paper', 'P1:Rising of dough:how long dough should rest', '--paper', 'P2:Crust:oven heat and crust', '--jobs', jobs, '--no-hooks'], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, os.path.join(REPO, 'agraph'), 'init', x.root, '--name', 'bread', '--paper', 'P1:Rising of dough:how long dough should rest', '--paper', 'P2:Crust:oven heat and crust', '--jobs', jobs, '--program', 'claude_code', '--no-hooks'], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if r.returncode: raise AssertionError(r.stdout + r.stderr)
-    t = x.read('agraph.toml').replace('[claude]\n', '[claude]\nhome = "claude_home"\n'); x.write('agraph.toml', t)
+    x.write('agraph.toml', x.read('agraph.toml').replace('[context]\n', '[programs.claude_code]\nhome = "claude_home"\n\n[context]\n'))
     subprocess.run(['git', '-C', x.root, 'config', 'user.name', 'example']); subprocess.run(['git', '-C', x.root, 'config', 'user.email', 'example@example.org']); x.write('.gitignore', x.read('.gitignore') + 'claude_home/\n')
     x.say('main', user('Which resting time gives the highest loaf?', side=False), turn(35, 'Bash', side=False)); x.agraph('main', session, ok=0)
     for i, name, order, parent, ago in ((OPS, 'Operations', 'You are the operations agent of a project about bread.', None, 600), (DIR1, 'Director, rising of dough', 'You are the director of the paper about the rising of dough.', None, 590), (DIR2, 'Director, crust', 'You are the director of the paper about crust.', None, 580), (PAGE, 'Page', 'You upload the pages.', None, 570),

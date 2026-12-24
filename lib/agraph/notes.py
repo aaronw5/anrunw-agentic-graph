@@ -4,7 +4,7 @@ MISSING an agent of the table has no restart file      LAYOUT a section is missi
 DRAFT   a paper is newer than its web page             GIT, COPY no commit, no backup for too long      LARGE, SECRET left out of the commits"""
 import os, re, time
 from . import handover, util
-KEEP = ('README.md', 'RULES.md', 'AGENT_TABLE.md', 'WRITING_STYLE.md', 'WHEN_TO_START_AN_AGENT.md')
+KEEP = ('README.md', 'RULES.md', 'DECISIONS.md', 'AGENT_TABLE.md', 'WRITING_STYLE.md', 'WHEN_TO_START_AN_AGENT.md')
 
 
 def look(p, now=None):

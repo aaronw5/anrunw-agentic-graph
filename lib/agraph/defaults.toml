@@ -17,7 +17,8 @@ pages = "pages"                     # web pages drawn by scripts
 [files]
 state = "STATE.md"                  # one entry per result, failures included
 ledger = "experiments/LEDGER.md"    # one line per job
-rules = "restart/RULES.md"          # rules for every agent
+rules = "AGENTS.md"                 # rules for every agent; many programs read this file by themselves
+decisions = "restart/DECISIONS.md"  # what the user has decided, and the facts of the project
 agents = "restart/AGENT_TABLE.md"    # table of the agents at work
 main = "restart/main_session.md"    # restart file of the main session
 main_id = "restart/MAIN_SESSION"    # program and id of the main session, newest last

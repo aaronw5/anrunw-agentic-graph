@@ -4,28 +4,37 @@
   agraph wait page                                        the web copy of the pages is behind
   agraph wait jobs <name> ... --agent "<your name>"       all these jobs have ended
   agraph wait files <path> ... --agent "<your name>"      all these files exist
+  --any with jobs or files: it ends as soon as one of them has ended or is there
   agraph wait message --agent "<your name>"               somebody writes to you
 Every wait also ends when this agent gets a message or is asked to hand over, and (ops, main) when the loop has stopped. Start it again after every wake-up.
 How to use it: a program that wakes an agent at the end of a background command: start it in the background and end the turn. Any other program: run it in the foreground;
   if the program cuts long commands off, add --minutes <less than that>: it ends in time with "Nothing yet", and you start it again.
   With --then-wake the command returns at once, the loop does the waiting and wakes the agent at its end (only where "agraph programs" says that a script can wake it)."""
-import glob, os, time
+import glob, os, re, time
 from . import adapters, handover, mail, util, web
+from .config import NAME
+from .jobqueue import items
 KINDS = ('ops', 'main', 'page', 'jobs', 'files', 'message')
 
 
-def main(p, what, names, agent, minutes=None, then_wake=False):
+def main(p, what, names, agent, minutes=None, then_wake=False, one=False):
     row = p.named(agent) if agent else p.ops() if what == 'ops' else None
     if agent and not row and not (what == 'main' or agent in ('main', p['files.main'])): return 1, f'no agent "{agent}" in {p["files.agents"]}'
     if what in ('jobs', 'files') and not names: return 1, __doc__
+    if any(re.search(r'\s', x) for x in names): return 1, 'one argument holds several names (a variable the shell has not split?): ' + repr(next(x for x in names if re.search(r'\s', x)))
+    if what == 'jobs':
+        known = set(util.load(p.q('state.json'), {})) | {x['name'] for x in items(p)[0]}; lack = [x for x in names if x not in known]
+        if lack: return 1, 'neither in the queue nor in its record: ' + ', '.join(lack) + '. Is the name right? (agraph queue)'
     if what == 'message' and not row: return 1, 'agraph wait message needs --agent "<your name>"'
     i = 'main' if what == 'main' or agent in ('main', p['files.main']) else row['id'] if row else None; now = time.time(); r = handover.requests(p).get(i) if i else None
-    d = dict(pid=os.getpid(), since=now, id=i, agent=row['file'] if row else p['files.main'] if i == 'main' else None, what=what, names=names, jobs=names if what == 'jobs' else [], lines=len(lines(p, what)), paused=p.paused(), asked=(r or {}).get('asked'), minutes=minutes)
+    d = dict(pid=os.getpid(), since=now, id=i, agent=row['file'] if row else p['files.main'] if i == 'main' else None, what=what, names=names, jobs=names if what == 'jobs' else [], lines=len(lines(p, what)), paused=p.paused(), asked=(r or {}).get('asked'), minutes=minutes, one=one)
+    if what in ('jobs', 'files'): print('waits for ' + ('one of: ' if one else 'all of: ') + ', '.join(now_(p, what, x) for x in names), flush=True)
     if then_wake:
         if not i or not adapters.target(p, i)[0].can_wake: return 1, '--then-wake needs --agent, and a program that a script can wake (agraph programs)'
         util.save(p.q('later', i + '.json'), dict(d, pid=None)); return 0, 'The loop waits for you and wakes you when it is over. End your turn now.'
     me = p.q('waits', (what if what in ('ops', 'main', 'page') else str(os.getpid())) + '.json'); beat = 0
     while True:
+        if not os.path.exists(p.at(NAME)): return 1, 'the project folder is gone'
         if time.time() - beat > 20: util.save(me, d); beat = time.time()
         t = own(p, i, d) or due(p, d)
         if t: break
@@ -33,6 +42,11 @@ def main(p, what, names, agent, minutes=None, then_wake=False):
         time.sleep(p['checks.wait_seconds'])
     while i and minutes is None and float(util.read(p.q('LIMIT')).strip() or 0) > time.time(): time.sleep(20)          # during a usage limit a wake-up would be lost
     return 0, t
+
+
+def now_(p, what, x):
+    if what == 'jobs': return f"{x} ({util.load(p.q('state.json'), {}).get(x, 'waiting')})"
+    return x + (' (there already)' if glob.glob(p.at(x)) else '' if os.path.isdir(os.path.dirname(p.at(x))) or '*' in x else ' (ITS FOLDER DOES NOT EXIST: is the name right?)')
 
 
 def lines(p, what): return util.read(p.q('alerts.txt' if what == 'ops' else 'alerts_main.txt')).splitlines()
@@ -61,8 +75,11 @@ def due(p, d):
         if B: return 'The web copy is behind. ' + ' '.join(f"Page {n}: upload {', '.join(f)}, replacing version {v or '(none yet)'}." for n, _, f, v in B) + ' Steps: agraph role page'
     if what == 'jobs':
         s = util.load(p.q('state.json'), {})
-        if all(s.get(x) in ('ok', 'failed', 'refused', 'settled') for x in names): return 'All ended: ' + ', '.join(f'{x} {s[x]}' for x in names)
-    if what == 'files' and all(glob.glob(p.at(x)) for x in names): return 'All here: ' + ', '.join(names)
+        done = [x for x in names if s.get(x) in ('ok', 'failed', 'refused', 'settled')]
+        if done and (d.get('one') or len(done) == len(names)): return ('All ended: ' if len(done) == len(names) else 'Ended: ') + ', '.join(f'{x} {s[x]}' for x in done)
+    if what == 'files':
+        here = [x for x in names if glob.glob(p.at(x))]
+        if here and (d.get('one') or len(here) == len(names)): return ('All here: ' if len(here) == len(names) else 'Here: ') + ', '.join(here)
     return ''
 
 

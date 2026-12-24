@@ -1,32 +1,44 @@
-"""agraph: run a research project with many Claude Code agents.
+"""agraph: run a research project with many agents, whatever program they run in.
 
 Project
-  init <folder> [--name N] [--paper KEY:Title[:subject]] ... [--jobs none|local|kubernetes] [--session-folder F]     set up a new project (asks before it touches settings)
+  init <folder> [--name N] [--paper KEY:Title[:subject]] ... [--program claude_code|codex|files] ... [--jobs none|local|kubernetes]     set up a new project
   check                       what is missing or wrong in the setup
   start | end                 start or end the loop (one process on this machine)
   status                      the loop, the agents, open alerts
-  pause | stop | resume       the owner's switch: no new jobs and no alerts; the main session tells the agents
+  pause | stop | resume       the user's switch: no new jobs and no alerts; the main session tells the agents
+  programs                    the programs of this project: what the shell sees of each, how to start, message and stop an agent there
 Agents
-  main <session id>           this session is the main session from now on
-  agent add "Name (P1)" <id> --plain "for the owner" --does "details" [--then "what follows"] [--file restart/x.md]
+  main this | <session id> [--program X]       this session is the main session from now on
+  reload                      the restart file of the main session and what is open; read it after the conversation was shortened
+  agent add "Name (P1)" [<id>] --plain "for the user" --does "details" [--role R] [--then "what follows"] [--file restart/x.md]
   agent replace "Name" <new id>       agent remove "Name"
+  launch "Name" [--program X]         start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how
+  prompt "Name"               only the text an agent of this row is started with
   role <role> [paper key]     what somebody in this role does: main, director, lead, operations, page, science, writer, style_editor, reviewer, critic, scout
+  tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
+  report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program the shell cannot watch
+  context ["Name"]            what has filled the context of an agent, as far as its program shows it
   handover show | ready "Name" | later "Name" "reason"
-  wake                        which agents are stopped, and what to write to each (after a usage limit or an interruption)
-  wait ops | main | page | jobs <name> ... | files <path> ... [--agent <restart file>]      ends when there is something to do
+  wake [--now]                which agents are stopped, and what to write to each; --now wakes those that a script can wake
+  wait ops | main | page | message | jobs <name> ... | files <path> ... [--agent "your name"] [--any] [--minutes N] [--then-wake]      ends when there is something to do; details: agraph wait
 Work
   jobs                        look at the running jobs           queue        every queued job and its state
   settled <job> ...           a failed job has been dealt with
   shell start|run|stop <agent> [command] | shell list           interactive pod for a short check
   entered <result file> ...   the result is written in STATE.md
+  guard "<command>"           is this command allowed here? (exit 1 = no)       guard --accept   the present remote branches are right
+  style [file ...]            places in texts for the user that should be read again
+  show <file> [word ...]      headings of a long file with their sizes, or only the sections named; /text finds lines
   checks                      run all checks now, without raising alerts
-  draw                        draw the web pages now             uploaded <page> <version>   after an upload
+  draw                        draw the web pages now             look         look at the agents now and draw
+  uploaded <page> <version>   after an upload of a page
   save | backup [--full]      commit now | copy the repository to the backup place now
-  hooks [--install]           what Claude Code should run by itself; asks before it changes the settings file
+  hooks [--install]           what the programs should run by themselves; asks before it changes a settings file
 Everywhere: --project <folder>, otherwise the project of the current folder. Settings: agraph.toml; all of them with their defaults: lib/agraph/defaults.toml"""
 import os, re, subprocess, sys, time
 from . import util
-from .config import AGENT, NAME, REPO, project
+from . import adapters
+from .config import REPO, project
 
 
 def option(a, name, many=False):
@@ -90,35 +102,81 @@ def status(p):
 
 
 def agent(p, a):
-    """The table of agents is changed by this command, so that the form of a row is always right."""
-    f = p.file('agents'); t = util.read(f); v = {k: option(a, '--' + k) for k in ('plain', 'does', 'then', 'file')}
-    if len(a) < 2 or a[0] not in ('add', 'replace', 'remove'): return 1, 'usage: agraph agent add "Name (P1)" <id> --plain "..." --does "..." | replace "Name" <new id> | remove "Name"'
-    name = a[1]; row = next((r for r in p.table() if name in (r['name'], r['short'], r['id'])), None)
-    if a[0] != 'remove' and (len(a) < 3 or not re.fullmatch(AGENT, a[2])): return 1, 'the id of an agent looks like a0123456789abcdef; it stands in the result of the call that started the agent'
-    if a[0] == 'add':
-        if row: return 1, f'{name} is in the table already; a successor: agraph agent replace "{name}" {a[2]}'
-        if '|' in ''.join([name] + [x or '' for x in v.values()]): return 1, 'no | in the texts'
-        r = v['file'] or f"{p['folders.restart']}/{re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')}.md"
-        util.write(f, t.rstrip('\n') + f"\n| {name} | {a[2]} | {v['plain'] or v['does'] or ''} | {v['does'] or v['plain'] or ''} | {r} | {v['then'] or ''} |\n")
-        if not os.path.exists(p.at(r)): util.write(p.at(r), f"# {name}\n## Task\n{v['does'] or v['plain'] or ''}\n## State\n{util.utc()}: started.\n## Next\n\n## Closed\nEverything listed as closed in {p['files.rules']}.\n## Results\nNone.\n")
-        return 0, f'{name} is in the table; restart file {r}'
-    if not row: return 1, f'no row {name}'
-    L = t.splitlines(); k = next(i for i, l in enumerate(L) if re.match(rf"^\| *{re.escape(row['name'])} *\| *{row['id']} *\|", l))
-    if a[0] == 'replace': L[k] = L[k].replace(row['id'], a[2], 1)
-    else: del L[k]
-    util.write(f, '\n'.join(L) + '\n'); return 0, f"{row['name']}: " + (f"now {a[2]}" if a[0] == 'replace' else f"taken out; its restart file {row['file']} goes to {p['folders.archive']}/ when it is no longer needed")
+    from . import table
+    v = {k: option(a, '--' + k) for k in ('plain', 'does', 'then', 'file', 'role')}
+    if a[:1] == ['add'] and len(a) in (2, 3): return table.add(p, a[1], a[2] if len(a) > 2 else None, **v)
+    if a[:1] == ['replace'] and len(a) == 3: return table.replace(p, a[1], a[2])
+    if a[:1] == ['remove'] and len(a) == 2: return table.remove(p, a[1])
+    return 1, 'usage: agraph agent add "Name (P1)" [<id>] --plain "..." --does "..." | replace "Name" <new id> | remove "Name"'
+
+
+def main_session(p, a):
+    prog = option(a, '--program'); names = [x.name for x in adapters.used(p)]
+    if not a: return 0, '\n'.join(p.main_ids()) or 'none'
+    if prog and prog not in names: return 1, f"{prog} is not among the programs of this project ({', '.join(names)})"
+    i = a[0]
+    if i == 'this':
+        x = next((x for x in adapters.used(p) if x.here()[0] and prog in (None, x.name)), None)
+        if not x: return 1, 'the environment does not say which session this is: agraph main <session id>' + (' (a program that reports itself needs no id: agraph report main working)' if names[0] == 'files' else '')
+        prog, i = x.name, x.here()[0]
+    prog = prog or names[0]; line = f'{prog} {i}'; L = util.read(p.file('main_id')).splitlines()
+    if not L or L[-1] not in (line, i): util.append(p.file('main_id'), line + '\n')
+    return 0, f'main session: {i} ({prog})'
+
+
+def tell(p, a):
+    from . import mail
+    sender = option(a, '--from'); me = adapters.who(p, sender) if sender else adapters.me(p)
+    if len(a) != 2: return 1, 'usage: agraph tell "<name>" "<text>" --from "<your name>"'
+    if not me: return 1, f'no agent "{sender}"' if sender else 'who writes? Add --from "<your name>" (the main session: --from main)'
+    to = adapters.who(p, a[0]); return (0, mail.tell(p, to, a[1], me)) if to else (1, f'no agent "{a[0]}" in {p["files.agents"]}')
+
+
+def guarded(p, a):
+    from . import guard
+    if flag(a, '--accept'): return guard.accept(p)
+    if not a: return 0, 'not allowed here: ' + ('; '.join(guard.said(p)) or 'nothing is named')
+    why = guard.reason(p, ' '.join(a), os.getcwd()); return (1, f"not allowed: {why} ({p['files.rules']}). Leave it, or ask the main session, which asks the user.") if why else (0, 'allowed')
+
+
+def styled(p, a):
+    from . import style
+    r = {f: o for f in a for o in [style.check(p, os.path.abspath(f))] if o} if a else style.look(p); return int(bool(r)), '\n'.join(f'{f}: {o}' for f, L in r.items() for o in L) or 'nothing found; read it once as the user would'
+
+
+def look(p, quietly):
+    from . import agents, loop
+    E = []
+    try: D, L = agents.look(p); loop.draw(p, E.append)
+    except Exception as e: L = []; E.append(repr(e))
+    if quietly and E: util.append(p.q('errors.txt'), f"{util.utc()} look {' '.join(E)}\n"); return 1, ''
+    return int(bool(E)), '' if quietly else '\n'.join(L + E)
+
+
+def hooked(p, a):
+    H = [x for x in adapters.used(p) if x.hooks]; install = flag(a, '--install'); agreed = flag(a, '--agreed'); rc, out = 0, []
+    for x in H:
+        try:
+            if install: c, t = x.hooks.install(agreed)
+            else: lack = x.hooks.wanted()[1]; c = int(bool(lack)); t = f'{x.hooks.file()}: ' + ('missing: ' + ', '.join(lack) + '. Add them: agraph hooks --install' if lack else 'all there')
+        except ValueError as e: c, t = 1, str(e)
+        rc = max(rc, c); out.append(f'{x.title}: {t}')
+    return rc, '\n'.join(out) or 'no program of this project has hooks; the loop does the same work by the clock'
 
 
 def role(p, a):
+    prog = option(a, '--program')
     f = next((f for f in (p.folder('restart', 'roles', (a or [''])[0] + '.md'), os.path.join(REPO, 'roles', (a or [''])[0] + '.md')) if os.path.isfile(f)), None)
     if not f: return 1, 'roles: ' + ', '.join(sorted(x[:-3] for x in os.listdir(os.path.join(REPO, 'roles')) if x.endswith('.md')))
     k = a[1].lower() if len(a) > 1 else ''; x = next((x for x in p.papers if x['key'].lower() == k), None)
     if k and not x: return 1, 'papers: ' + ', '.join(y['key'] for y in p.papers)
-    return 0, f"(`agraph` in this text means {os.path.join(p.root, 'agraph')})\n" + filled(p, util.read(f), x)
+    return 0, f"(`agraph` in this text means {os.path.join(p.root, 'agraph')})\n" + filled(p, util.read(f), x, next((y for y in adapters.used(p) if y.name == prog), None))
 
 
-def filled(p, text, paper=None):
-    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, 'project': p['project.name'], 'root': p.root, 'share': p['context.share'], 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
+def filled(p, text, paper=None, a=None):
+    """{{...}} in roles and templates; {{how.start}} and the like say how the program of the reader does it"""
+    a = a or adapters.mine(p)
+    v = {**{f'folders.{k}': v for k, v in p['folders'].items()}, **{f'files.{k}': v for k, v in p['files'].items() if isinstance(v, str)}, **{f'how.{k}': a.word(k) for k in adapters.WORDS}, 'program': a.title, 'project': p['project.name'], 'root': p.root, 'share': p['context.share'], 'escalate': p['checks.escalate_minutes'], 'repo': REPO,
          'paper': paper['title'] if paper else 'your paper', 'key': paper['key'] if paper else 'KEY', 'papers': '; '.join(f"{x['key']}: {x['title']}" + (f" ({x['subject']})" if x['subject'] else '') for x in p.papers) or 'none', 'draft': (paper or {}).get('draft') or 'the draft'}
     return re.sub(r'\{\{([\w.]+)\}\}', lambda m: str(v.get(m[1], m[0])), text)
 
@@ -129,10 +187,13 @@ def main(a):
     if c == 'init':
         from . import init
         return say(init.main(a))
+    if c == 'show':
+        from . import show
+        return say(show.main(*a) if a else (1, show.__doc__))
     p = project(where)
     if c == '_hook':
-        from . import hooks
-        hooks.run(p, a[0]); return 0
+        from . import events
+        events.run(p, a[0], a[1]); return 0
     if c == '_run':
         from . import jobs
         return jobs.run(p, a[0], a[1])
@@ -149,11 +210,27 @@ def main(a):
     if c == 'end': return say(end(p))
     if c in ('pause', 'stop', 'resume'): return say(switch(p, c))
     if c == 'status': return say(status(p))
-    if c == 'main':
-        ids = p.main_ids()
-        if not a: print('\n'.join(ids) or 'none'); return 0
-        if a[0] not in ids[-1:]: util.append(p.file('main_id'), a[0] + '\n')
-        print(f'main session: {a[0]}'); return 0
+    if c == 'main': return say(main_session(p, a))
+    if c == 'reload':
+        from . import events
+        print(events.reload_text(p, 'agraph reload', None)); return 0
+    if c in ('launch', 'prompt', 'report', 'programs', 'context'):
+        from . import table
+        if c == 'context': return say(table.context(p, a[0] if a else None))
+        if c == 'programs': return say(table.programs(p))
+        if c == 'report': ctx = option(a, '--context'); until = option(a, '--until'); return say(table.report(p, a[0] if len(a) > 1 else None, a[-1] if a else None, ctx, until))
+        prog = option(a, '--program'); anyway = flag(a, '--anyway')
+        if len(a) != 1: print(f'usage: agraph {c} "<name>" [--program X]'); return 1
+        return say(table.launch(p, a[0], prog, anyway) if c == 'launch' else table.prompt(p, a[0], prog))
+    if c == 'tell': return say(tell(p, a))
+    if c == 'inbox':
+        from . import mail
+        i = adapters.who(p, a[0]) if a else adapters.me(p)
+        if not i: print('whose? agraph inbox "<your name>"'); return 1
+        print(mail.take(p, i) or 'no messages'); return 0
+    if c == 'guard': return say(guarded(p, a))
+    if c == 'style': return say(styled(p, a))
+    if c == 'look': return say(look(p, flag(a, '--quietly')))
     if c == 'agent': return say(agent(p, a))
     if c == 'role': return say(role(p, a))
     if c == 'handover':
@@ -163,12 +240,13 @@ def main(a):
         print('usage: agraph handover show | ready "Name" | later "Name" "reason"'); return 1
     if c == 'wake':
         from . import agents
+        if flag(a, '--now'): S = agents.wake(p); print('\n'.join(f"{x['name']} {x['id']}: {'woken, ' if done else 'not woken by this command. '}{how}" for x, done, how in S) or 'nobody to wake'); return int(any(not done for _, done, _ in S))
         S = agents.waking(p); print('\n'.join(f"{x['id']} {x['name']} [{x['state']}]: {x['text']}" for x in S) or 'nobody to wake'); return 0
     if c == 'wait':
         from . import wait
-        g = option(a, '--agent')
-        if not a or a[0] not in ('ops', 'main', 'page', 'jobs', 'files'): print(wait.__doc__); return 1
-        try: return say(wait.main(p, a[0], a[1:], g))
+        g = option(a, '--agent'); m = option(a, '--minutes'); later = flag(a, '--then-wake'); one = flag(a, '--any')
+        if not a or a[0] not in wait.KINDS or m and not re.fullmatch(r'\d+(\.\d+)?', m): print(wait.__doc__); return 1
+        try: return say(wait.main(p, a[0], a[1:], g, float(m) if m else None, later, one))
         except KeyboardInterrupt: return 130
     if c == 'jobs':
         from . import jobs
@@ -200,8 +278,5 @@ def main(a):
         from . import gitsave
         if c == 'save': print(gitsave.hourly(p, now=True)); return 0
         return say(gitsave.backup(p, '--full' in a))
-    if c == 'hooks':
-        from . import hooks
-        if flag(a, '--install'): return say(hooks.install(p, agreed=flag(a, '--agreed')))
-        _, new, lack = hooks.wanted(p); print(f'{hooks.settings(p)}: ' + ('missing: ' + ', '.join(lack) + '. Add them: agraph hooks --install' if lack else 'all there')); return bool(lack)
+    if c == 'hooks': return say(hooked(p, a))
     print(f'no command {c}; agraph help'); return 1

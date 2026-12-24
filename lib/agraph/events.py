@@ -36,7 +36,7 @@ def handle(p, a, kind, e):
     """a: adapter, e: dict(session, agent, source, cwd, file, command) -> ('note' | 'refuse', text) or None"""
     ids = p.main_ids(a.name); ours = bool(ids) and e.get('session') in ids; ours = ours or e.get('agent') in {r['id'] for r in p.table()} or e.get('session') in {r['id'] for r in p.table()}
     agent = e.get('agent') or (e.get('session') if e.get('session') in {r['id'] for r in p.table()} else None); is_main = not agent and bool(ids) and e.get('session') == ids[-1]; i = agent or ('main' if is_main else None)
-    if kind == 'session' and not agent and not ours and os.path.realpath(e.get('cwd') or '/') == p.root:
+    if kind == 'session' and e.get('source') in ('startup', '') and not agent and not ours and os.path.realpath(e.get('cwd') or '/') == p.root:
         return 'note', f"This folder is the project {p['project.name']}, run with agraph. To be its main session: {p.root}/agraph main {e.get('session')}, then read {p['files.main']}. Otherwise nothing is to be done."
     if not ours: return None
     if kind == 'session':
@@ -54,6 +54,7 @@ def handle(p, a, kind, e):
         why = guard.reason(p, e.get('command') or '', e.get('cwd'))
         if why: util.append(p.q('guard.log'), json.dumps(dict(time=util.utc(), agent=i, refused=why, command=e['command'][:400])) + '\n'); return 'refuse', f"Refused by a rule of this project ({p['files.rules']}): {why}. Do not try it another way. Leave it as it is, or ask the main session, which asks the user."
     if kind in ('started', 'stopped', 'limit'): changed(p, e, kind)
+    if kind == 'started' and not (a.reads and p['files.rules'] == 'AGENTS.md'): return 'note', util.read(p.file('rules'))[:9500]          # an agent gets the rules at its start
     return None
 
 

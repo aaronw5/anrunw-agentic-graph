@@ -11,6 +11,9 @@ TASK = re.compile(r'with ID: (\w+)|\\?"backgroundTaskId\\?":\\?"(\w+)|\\?"taskId
 VERSION = 2
 
 
+def letters(c): return len(c) if isinstance(c, str) else sum(len(x.get('text') or '') + letters(x.get('content') or '') for x in c or [] if isinstance(x, dict))
+
+
 def empty(): return dict(v=VERSION, at=0, born=None, order='', last='', limit=None, resets=None, handed=False, context=0, size=None, summaries=0, sent=[], to=[], tasks=[], kept={})
 
 
@@ -75,6 +78,7 @@ class Adapter(Base):
     name = 'claude_code'; title = 'Claude Code'
     ids = r'a(?:[A-Za-z0-9_-]*-)?[0-9a-f]{16}'
     deepest = 3
+    env = ('CLAUDE_CODE_SESSION_ID', 'CLAUDECODE')
     knows = ('context', 'parents', 'limit', 'messages', 'background commands')
     words = dict(
         start='Agent tool (general-purpose) with the prompt that `agraph prompt "<name>"` prints; the id stands in its result.',
@@ -121,6 +125,30 @@ class Adapter(Base):
         return out
 
     def here(self): return os.environ.get('CLAUDE_CODE_SESSION_ID'), None
+
+    def filled(self, i):
+        """Counted from the conversation since it was last shortened; sizes and names of files only, never text."""
+        ids = self.p.main_ids(self.name); f = self.session(ids[-1]) if i == 'main' and ids else next(iter(glob.glob(os.path.join(glob.escape(self.folder()), '*', 'subagents', f'agent-{glob.escape(i)}.jsonl'))), '')
+        new = lambda: dict(tokens=0, kinds={}, files={}); r = new(); call = {}
+        def add(k, n): r['kinds'][k] = r['kinds'].get(k, 0) + n
+        for l in util.read(f).splitlines():
+            try: d = json.loads(l)
+            except ValueError: continue
+            if d.get('subtype') == 'compact_boundary': r = new()
+            c = (d.get('message') or {}).get('content'); c = [dict(type='text', text=c)] if isinstance(c, str) else [x for x in c or [] if isinstance(x, dict)]
+            if d.get('type') == 'assistant':
+                n = sum((d['message'].get('usage') or {}).get(k) or 0 for k in TOKENS); r['tokens'] = max(r['tokens'], n)
+                for x in c:
+                    if x.get('type') == 'tool_use': call[x.get('id')] = x; add('commands and files it wrote', len(json.dumps(x.get('input') or {})))
+                    else: add('its own text', len(x.get('text') or x.get('thinking') or ''))
+            elif d.get('type') == 'user':
+                for x in c:
+                    n = letters(x.get('content') if x.get('type') == 'tool_result' else x.get('text')); t = call.get(x.get('tool_use_id'), {}); i = t.get('input') or {}; cmd = i.get('command') or ''
+                    if x.get('type') != 'tool_result': add('orders and messages', n); continue
+                    F = [i.get('file_path') or ''] if t.get('name') == 'Read' else re.findall(r'[\w./~-]*\w\.(?:md|py|sh|json|txt|tex|jsonl|toml|html|log)\b', cmd) if re.search(r'\b(cat|head|tail|sed -n|less)\b', cmd) else []
+                    add('files it read' if F else 'output of commands' if t.get('name') == 'Bash' else 'output of other tools', n)
+                    for g in {os.path.basename(g) for g in F}: q = r['files'].setdefault(g, [0, 0]); q[0] += n // len(F); q[1] += 1
+        return r if r['tokens'] else None
 
     def check(self):
         bad, note = [], []; T = self.folder(); ids = self.p.main_ids(self.name)

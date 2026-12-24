@@ -30,6 +30,10 @@ def waits(p):
 
 
 def look(p, now=None):
+    with util.lock(p.q('look.lock')): return seen(p, now)          # the loop, a hook and a command may look at the same moment
+
+
+def seen(p, now=None):
     from . import handover
     from .jobqueue import items
     now = now or time.time(); S = Crew(p); F = S.facts; jobs = util.load(p.q('state.json'), {}); table = p.table(); share = p['context.share']

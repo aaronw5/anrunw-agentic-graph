@@ -10,7 +10,7 @@ The program says that the form of these files may change; what cannot be read an
   Hooks           <folder>/.codex/hooks.json; the user has to approve them once in the program with /hooks, until then they are skipped.
 Settings: [programs.codex] home, command, options."""
 import fcntl, glob, json, os, re, shutil, subprocess, time
-from . import Base, fact
+from . import Base, environment, fact, me
 from .jsonhooks import JsonHooks
 from .. import util
 UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'; VERSION = 1
@@ -63,7 +63,7 @@ class Hooks(JsonHooks):
 
 
 class Adapter(Base):
-    name = 'codex'; title = 'Codex CLI'; ids = UUID; can_wake = can_start = True; knows = ('context', 'parents', 'limit')
+    name = 'codex'; title = 'Codex CLI'; ids = UUID; can_wake = can_start = True; knows = ('context', 'parents', 'limit'); env = ('CODEX_THREAD_ID',); reads = True
     words = dict(
         start='`agraph launch "<name>"` starts it as a thread of its own (codex exec) and enters its id. A helper for a short piece of work can be started inside your thread; it ends with your turn.',
         message='`agraph tell "<name>" "<text>" --from "<your name>"`',
@@ -119,7 +119,7 @@ class Adapter(Base):
     def run(self, more, text, log):
         """codex exec in a process of its own, the text on its standard input"""
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        with open(log, 'a') as h: k = subprocess.Popen([self.c['command'], 'exec', '-C', self.p.session_folder(), *map(str, self.c['options']), *more], cwd=self.p.session_folder(), stdin=subprocess.PIPE, stdout=h, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        with open(log, 'a') as h: k = subprocess.Popen([self.c['command'], 'exec', '-C', self.p.session_folder(), *map(str, self.c['options']), *more], cwd=self.p.session_folder(), stdin=subprocess.PIPE, stdout=h, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=environment(self.p))
         k.stdin.write(text); k.stdin.close(); return k
 
     def wake(self, i, text):
@@ -138,7 +138,7 @@ class Adapter(Base):
         while time.time() < end and not found() and k.poll() is None: time.sleep(.3)
         m = found()
         if not m: return None, 'codex did not start a thread: ' + util.read(log)[-300:]
-        f = self.p.q('codex_threads.json'); own = util.load(f, {}); own[m[1]] = dict(name=name, parent=self.here()[0]); util.save(f, own); return m[1], 'started; its output: ' + self.p.rel(log)
+        f = self.p.q('codex_threads.json'); own = util.load(f, {}); own[m[1]] = dict(name=name, parent=me(self.p) or 'main'); util.save(f, own); return m[1], 'started; its output: ' + self.p.rel(log)
 
     def check(self):
         bad = [] if shutil.which(self.c['command']) else [f"command {self.c['command']} is missing"]

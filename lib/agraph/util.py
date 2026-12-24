@@ -1,5 +1,5 @@
 """Small helpers used everywhere: time stamps, files replaced in one step, shell commands with a time limit."""
-import json, os, subprocess, time
+import contextlib, fcntl, json, os, subprocess, time
 
 
 def utc(t=None): return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
@@ -48,6 +48,13 @@ def save(f, data): write(f, json.dumps(data, indent=0, sort_keys=True))
 def append(f, text):
     os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
     with open(f, 'a') as h: h.write(text)
+
+
+@contextlib.contextmanager
+def lock(f):
+    """One process at a time"""
+    os.makedirs(os.path.dirname(os.path.abspath(f)), exist_ok=True)
+    with open(f, 'a') as h: fcntl.flock(h, fcntl.LOCK_EX); yield
 
 
 def sh(cmd, timeout=60, data=None, cwd=None, env=None):

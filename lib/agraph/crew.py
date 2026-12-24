@@ -7,6 +7,7 @@ class Crew:
     """facts: id or 'main' -> fact (adapters/__init__.py); by: id -> its adapter"""
     def __init__(self, p):
         self.p = p; self.facts, self.by = {}, {}; A = adapters.used(p)
+        for a in A: a.seen = None          # look anew: the loop keeps its adapters for days
         for a in A:
             for i, f in a.agents().items():
                 if i not in self.facts or a.name == 'files': self.facts[i] = f; self.by[i] = a          # what an agent says itself comes after what was seen, and wins

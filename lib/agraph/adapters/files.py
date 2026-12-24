@@ -5,7 +5,7 @@ Its reports are queue/reports/<id>.json. It is woken by the end of its own "agra
     wake  = "myagent --resume {id} --prompt-file {prompt}"        # optional
 Both run detached with AGRAPH_AGENT=<id> in their environment; their output goes to queue/logs/agent_<id>.log."""
 import glob, os, re, shlex, subprocess, time
-from . import Base, fact
+from . import Base, environment, fact, me
 from .. import util
 STATES = dict(working='open', waiting='end', done='end', limit='limit', stopped='interrupted')          # what an agent may report -> what the shell calls it
 
@@ -13,6 +13,8 @@ STATES = dict(working='open', waiting='end', done='end', limit='limit', stopped=
 class Adapter(Base):
     name = 'files'; title = 'any program (reports itself)'
     ids = r'[a-z0-9][a-z0-9-]*-\d+'
+    env = ('AGRAPH_AGENT',)
+    STATES = STATES
     words = dict(
         start='Start it with the means of its program and give it the prompt that `agraph prompt "<name>"` prints.',
         message='`agraph tell "<name>" "<text>"`; it gets the text at the end of its wait, or with its next report',
@@ -43,7 +45,9 @@ class Adapter(Base):
     def main(self): return self.one('main', {'main': self.p['files.main']}) if self.has('main') else None
 
     def new(self, name):
-        """A new id: the name in small letters and a number that was never used."""
+        """A new id: the name in small letters and a number that was never used. A row that was never started keeps the id it has."""
+        r = self.p.named(name)
+        if r and self.has(r['id']) and not util.load(self.file(r['id']), {}).get('state'): return r['id']
         s = re.sub(r'[^a-z0-9]+', '-', re.sub(r' \([^()]*\)$', '', name).lower()).strip('-') or 'agent'
         old = [re.fullmatch(re.escape(s) + r'-(\d+)\.json', f) for f in (os.listdir(self.folder()) if os.path.isdir(self.folder()) else [])]
         return f'{s}-{1 + max([int(m[1]) for m in old if m], default=0)}'
@@ -56,7 +60,7 @@ class Adapter(Base):
     def run(self, what, i, text):
         f = self.folder('prompts', f'{i}_{util.stamp()}.txt'); util.write(f, text); v = dict(root=self.p.root, id=i, prompt=f)
         c = re.sub(r'\{(root|id|prompt)\}', lambda m: shlex.quote(v[m[1]]), self.c[what]); log = self.p.q('logs', f'agent_{i}.log'); os.makedirs(os.path.dirname(log), exist_ok=True)
-        with open(log, 'a') as h: subprocess.Popen(['sh', '-c', c], cwd=self.p.root, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, start_new_session=True, env=dict(os.environ, AGRAPH_AGENT=i))
+        with open(log, 'a') as h: subprocess.Popen(['sh', '-c', c], cwd=self.p.root, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, start_new_session=True, env=environment(self.p, AGRAPH_AGENT=i))
         return self.p.rel(log)
 
     def wake(self, i, text):
@@ -65,6 +69,6 @@ class Adapter(Base):
 
     def start(self, name, prompt):
         if not self.can_start: return None, self.word('start')
-        i = self.new(name); self.report(i, name=name, state='working', order=prompt[:1500]); return i, 'started; its output: ' + self.run('start', i, prompt.replace('<id>', i))
+        i = self.new(name); self.report(i, name=name, state='working', parent=me(self.p) or 'main', order=prompt[:1500]); return i, 'started; its output: ' + self.run('start', i, prompt.replace('<id>', i))
 
     def here(self): i = os.environ.get('AGRAPH_AGENT'); return ('main', None) if i == 'main' else (None, i)

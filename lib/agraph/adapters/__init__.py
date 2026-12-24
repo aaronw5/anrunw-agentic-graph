@@ -14,8 +14,10 @@ What an adapter answers. All of it is optional: what it does not know stays None
     start(name, prompt)   starts an agent: (id, what was done) or (None, how somebody else can do it)
     here()                (id of the session, id of the agent) this command was started from, as far as the environment says so
     hooks                 events of the program that call the shell (jsonhooks.py); None if there are none
+    filled(id)            what has filled the context of an agent: dict(tokens, kinds {kind: characters}, files {file: [characters, times read]}), or None
     check()               (what is missing, notes) for "agraph check"
     words                 how this program does what the role texts ask for; keys: WORDS below
+    env                   environment variables by which here() recognises the program; an agent started by a script does not inherit those of others
 The guide with an example: docs/ADAPTERS.md. The smallest complete adapter: files.py."""
 import importlib, importlib.util, os, re
 
@@ -61,6 +63,10 @@ class Base:
     knows = ()                     # for people: which of 'context', 'parents', 'limit', 'messages', 'background commands' it can see
     hooks = None
     words = {}
+    env = ()
+    reads = False                  # True: the program shows AGENTS.md to its agents by itself
+
+    seen = None          # what the last look found; every new look sets it back to None (crew.py)
 
     def __init__(self, p): self.p = p; self.c = p['programs'].get(self.name, {})
     def agents(self): return {}
@@ -69,6 +75,7 @@ class Base:
     def wake(self, i, text): return False, self.word('message')
     def start(self, name, prompt): return None, self.word('start')
     def here(self): return None, None
+    def filled(self, i): return None
     def check(self): return [], []
     def word(self, k): return self.words.get(k) or WORDS[k]
 
@@ -101,4 +108,35 @@ def of(p, i):
 def target(p, i):
     """(adapter, id for its wake()) of an agent or of 'main'"""
     if i != 'main': return of(p, i), i
-    a = first(p); ids = p.main_ids(a.name); return a, ids[-1] if ids else 'main'
+    a = first(p)
+    if a.name == 'files' or used(p)[-1].has('main'): return used(p)[-1], 'main'          # it reports itself
+    ids = p.main_ids(a.name); return a, ids[-1] if ids else 'main'
+
+
+def me(p):
+    """Who runs this command, as far as the environment says so: 'main', the id of an agent, or None"""
+    for a in reversed(used(p)):
+        i = a.here()[1]
+        if i: return 'main' if i == 'main' or i in p.main_ids(a.name) else i
+    return None
+
+
+def mine(p):
+    """The adapter of the program this command was started from; without a sign of it, that of the main session"""
+    return next((a for a in reversed(used(p)) if any(a.here())), None) or first(p)
+
+
+def who(p, name):
+    """'main', or the id behind a name, an id or a restart file; None if there is no such agent"""
+    if name.lower() in ('main', 'main session', p['files.main'].lower()) or name in p.main_ids(): return 'main'
+    r = p.named(name); return r['id'] if r else name if any(name in a.agents() for a in used(p)) else None
+
+
+def environment(p, **more):
+    """For an agent that a script starts"""
+    drop = {k for n in names() for k in importlib.import_module('agraph.adapters.' + n).Adapter.env}; return {**{k: v for k, v in os.environ.items() if k not in drop}, **more}
+
+
+def around():
+    """Name of the adapter whose program this command runs in, before there is a project; None without a sign"""
+    return next((n for n in names() if n != 'files' and any(os.environ.get(k) for k in importlib.import_module('agraph.adapters.' + n).Adapter.env)), None)
