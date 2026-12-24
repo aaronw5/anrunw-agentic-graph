@@ -139,6 +139,10 @@ class Hooks(Base):
     def test_request_reaches_the_agent_itself(self):
         x, p = self.project(); self.assertEqual(self.hook('PostToolUse', agent_id=E.CRUST), ''); x.say(E.CRUST, E.turn(63, 'Bash')); agents.look(p); self.assertEqual(self.hook('PostToolUse', agent_id=E.DIR1), ''); self.assertEqual(self.hook('PostToolUse'), ''); t = self.hook('PostToolUse', agent_id=E.CRUST)
         self.assertIn('63 % full', t); self.assertIn('agents/oven.md', t); self.assertEqual(self.hook('PostToolUse', agent_id=E.CRUST), ''); self.hasnot(loop.collect(p), 'PREPARE')          # once, not at every tool call
+    def test_push_is_refused_also_before_the_loop_has_run(self):
+        x, p = self.project(); d = lambda c: subprocess.run(['sh', '-c', adapters.first(p).hooks.command('command')], input=json.dumps(dict(session_id=E.SESSION, hook_event_name='PreToolUse', cwd=x.root, tool_name='Bash', tool_input=dict(command=c))), capture_output=True, text=True).stdout
+        if os.path.exists(p.q('forbidden.words')): os.remove(p.q('forbidden.words'))
+        for _ in range(2): self.assertIn('"permissionDecision": "deny"', d('git push')); self.assertEqual(d('ls -l'), ''); loop.main(p, once=True); self.assertTrue(os.path.exists(p.q('forbidden.words')))
     def test_after_compaction(self): x, p = self.project(); self.assertIn('You are the main session of bread', self.hook('SessionStart', source='compact')); self.assertEqual(self.hook('SessionStart', session='other', source='compact'), '')
     def test_long_notes_file_says_that_it_is_cut(self): x, p = self.project(); x.write('agents/main_session.md', '# x\n' + 'y ' * 9000); t = self.hook('SessionStart', source='compact'); self.assertLess(len(t), 10000); self.assertIn('read the rest', t)
     def test_after_a_limit(self): x, p = self.project(); agents.look(p); self.assertEqual(self.hook('UserPromptSubmit', prompt='x'), ''); x.say(E.DIR1, E.limit(round(time.time()) - 5)); agents.look(p); self.assertIn(E.DIR1, self.hook('UserPromptSubmit', prompt='go on'))

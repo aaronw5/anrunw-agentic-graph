@@ -5,7 +5,8 @@
 Q="$3/$4"; A="$(dirname "$0")/../../agraph"
 case "$2" in
   tool) for f in "$Q"/handover/*.json "$Q"/mail/*/*.json; do [ -e "$f" ] && exec python3 "$A" --project "$3" _hook "$1" "$2"; done; exit 0;;
-  command) [ -s "$Q/forbidden.words" ] || exit 0; in=$(cat); printf '%s' "$in" | grep -qiEf "$Q/forbidden.words" || exit 0
+  command) in=$(cat)          # without the file of words, before the first check, every command is looked at
+    if [ -f "$Q/forbidden.words" ]; then [ -s "$Q/forbidden.words" ] || exit 0; printf '%s' "$in" | grep -qiEf "$Q/forbidden.words" || exit 0; fi
     printf '%s' "$in" | python3 "$A" --project "$3" _hook "$1" "$2"; exit 0;;
 esac
 exec python3 "$A" --project "$3" _hook "$1" "$2"

@@ -3,7 +3,7 @@ agraph itself knows no agent program. An adapter tells it which agents exist and
 
 | Adapter | Program | Sees by itself | A script can | Tried |
 |---|---|---|---|---|
-| `claude_code` | Claude Code | context, parents, usage limit, messages, background commands | nothing: agents are started and notified by the session they belong to | with invented conversations; its hooks with invented events |
+| `claude_code` | Claude Code | context, parents, usage limit, messages, background commands | nothing: agents are started and notified by the session they belong to | with invented conversations; its hooks also in short real sessions of version 2.1.357 (README, State) |
 | `codex` | Codex CLI | context, parents, usage limit | start and notify threads | with invented conversations and an invented command, written from the documentation and source of version 0.154.0 |
 | `files` | any program that can run a command | nothing: agents report themselves | start and notify, if `agraph.toml` names a command for it | in the tests |
 
