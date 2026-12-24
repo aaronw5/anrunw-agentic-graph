@@ -70,7 +70,7 @@ What this repository has for the Restarter, the reminders, the changed rules, th
 
 **Kubernetes:** use nothing older than commit 61c9457. Before it, a project without a label for its jobs ran read-only commands in pods that were not its own.
 
-**Tests:** on 24 December 2026 all 135 passed on macOS in a fresh copy, with commit a7cdacd. In an earlier complete run, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
+**Tests:** on 24 December 2026 all 172 passed on macOS in a fresh copy, with commit 6eeaefb. In an earlier complete run, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
 
 ## Install
 You need Python 3.11 or newer and git. There are no other packages. The pages of drafts also need tectonic or latexmk, and poppler. It has been run on macOS only; Linux should work and has not been tried.

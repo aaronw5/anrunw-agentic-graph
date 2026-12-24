@@ -50,6 +50,8 @@ def main():
         for f in git('ls-files', '-co', '--exclude-standard', '-z').decode().split('\0'):
             if f and os.path.isfile(os.path.join(R, f)): n += 1; found += test(f, open(os.path.join(R, f), 'rb').read(), W)
         for c in git('log', '--all', '--format=%H').decode().split(): n += 1; found += test('commit ' + c[:10], git('log', '-1', '--format=%B', c), W)
+        for l in sorted(set(git('log', '--all', '--format=%ae%n%ce').decode().split('\n')) - {''}):          # a clone without its own setting commits with the name of the person and of the machine
+            if not l.endswith('@users.noreply.github.com'): found.append('commits: an author or committer has an address other than one of GitHub without a name (git config --local user.name and user.email)'); break
         for o in git('rev-list', '--all', '--objects').decode().splitlines():          # older versions of files are pushed as well
             h, _, f = o.partition(' ')
             if f and git('cat-file', '-t', h).strip() == b'blob': found += [x + f' (in the history, {h[:10]})' for x in test(f, git('cat-file', 'blob', h), W)]
