@@ -24,6 +24,7 @@ The text of a role: `./agraph role writer P1`; for a helper of the writer: `./ag
 - Python 3.11 or newer, and git with your name and address set (`git config user.name`, `user.email`).
 - macOS. Linux should work and has not been tried.
 - A program that runs your AI agents. It needs to run commands in a folder.
+- For the pages of drafts: tectonic or latexmk, and poppler ([Drafts](DRAFTS.md)).
 - For Claude Code also the commands `ps` and `lsof`.
 
 `agraph` itself uses no AI model. It does not start Claude Code agents: your main session does that.
@@ -97,7 +98,7 @@ bread: everything is there
 note    no operations agent in the table: all alerts go to the main session
 note    no backup (backup.kind): the project exists only on this disk
 ```
-The loop is one process on your machine. About every 90 seconds it submits jobs, looks at the agents and draws the page. Every 15 minutes it runs the checks and raises alerts. Every hour it commits in the project folder. It never pushes.
+The loop is one process on your machine. About every 90 seconds it submits jobs, looks at the agents and draws the page. Every 15 minutes it runs the checks and raises alerts. Every hour it commits in the project folder. It pushes nowhere, except to the Overleaf project of a paper that you have entered and joined ([Drafts](DRAFTS.md)).
 
 The main session waits for alerts with:
 ```
@@ -203,7 +204,10 @@ Open `~/bread/pages/agents/index.html` in a browser. The loop rewrites it; reloa
 
 `~/bread/pages/experiments-p1/index.html` is the page of experiments of paper P1, one page for each paper. It shows each result and each plan that has no result yet, with the words of its `.study.md` file: [Page of experiments](EXPERIMENTS.md).
 
-Nothing is uploaded. If you want a copy on the web, a page agent does that (`./agraph role page`); this has not been tried with a real agent. Before a page is written, home folders, user name and e-mail addresses are taken out; add your own words under `[private]`.
+### The page of a draft
+Put the LaTeX source of P1 where its `[[paper]]` block expects it: `draft = "p1/main.pdf"` means that `p1/main.tex` is the main file. The loop then draws `pages/draft-p1/index.html`, with the source on the left and the PDF on the right, joined line by line. To change the source on the page and save it into the paper, run `./agraph serve` and open the address it prints. The paper can also be kept the same as an Overleaf project; you join it yourself. All of this: [Drafts](DRAFTS.md).
+
+Nothing is uploaded, apart from what goes to Overleaf. If you want a copy on the web, a page agent does that (`./agraph role page`); this has not been tried with a real agent. Before a page is written, home folders, user name and e-mail addresses are taken out; add your own words under `[private]`.
 
 ## 8. Pause, stop, end
 | Command | Effect |
@@ -267,7 +271,7 @@ Use one project. Give `--paper` once for each:
 ~/anrunw-agentic-graph/agraph init ~/loaf --name loaf --program files --jobs local \
   --paper "P1:Rising of dough:how long dough should rest" --paper "P2:Crust:oven heat and crust"
 ```
-To add a paper later, copy a `[[paper]]` block in `agraph.toml` and change its key, title, draft and page.
+To add a paper later, copy a `[[paper]]` block in `agraph.toml` and change its key, title and draft. `page` is only for a page of your own.
 
 - Put the key behind every agent's name: `"Director (P1)"`, `"Director (P2)"`. Operations is `"Operations (all)"`.
 - Give the full name. A short name that fits several agents is refused, and the names that fit are listed.
@@ -299,4 +303,4 @@ $ ./agraph allowed "git push"
 not allowed: a push (AGENTS.md). Leave it, or ask the main session, which asks the user.
 ```
 
-More: [Page of experiments](EXPERIMENTS.md), [Automation](AUTOMATION.md), [Adapters](ADAPTERS.md), and `./agraph help`.
+More: [Drafts](DRAFTS.md), [Page of experiments](EXPERIMENTS.md), [Automation](AUTOMATION.md), [Adapters](ADAPTERS.md), and `./agraph help`.

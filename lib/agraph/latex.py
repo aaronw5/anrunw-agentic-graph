@@ -95,7 +95,7 @@ def shown(p, path, text):
 def program(p):
     """The command that makes the PDF; the name of the main file is added to it. None: there is none on this machine"""
     if p['latex.command']: return shlex.split(p['latex.command'])
-    if shutil.which('tectonic'): return ['tectonic', '--untrusted', '--synctex', '--keep-intermediates']
+    if shutil.which('tectonic'): return ['tectonic', '--untrusted', '--synctex', '--keep-intermediates', '--keep-logs']
     if shutil.which('latexmk'): return ['latexmk', '-norc', '-pdf', '-synctex=1', '-interaction=nonstopmode', '-halt-on-error', '-file-line-error', '-no-shell-escape']
     return None
 
@@ -118,6 +118,11 @@ NOT_CONFINED = 'changes cannot be tried on this system: latex.confine needs sand
 def cannot(p): c = program(p); return 'there is no LaTeX program here (tectonic or latexmk; latex.command)' if not c or not shutil.which(c[0]) else NOT_CONFINED if not confined(p, p.root, c) else ''
 
 
+def missing(folder, main):
+    """The bibliography style and the .bib files that BibTeX did not find; the PDF is made all the same, with "?" in the place of the references"""
+    return [x.strip() for x in re.findall(r"I couldn't open (?:style|database) file (.+)", util.read(os.path.join(folder, main[:-4] + '.blg')))]
+
+
 def make(p, folder, main):
     """Compiles in this folder: (True, '') or (False, the message of the compiler)"""
     why = cannot(p); folder = os.path.realpath(folder)
@@ -129,6 +134,8 @@ def make(p, folder, main):
         except subprocess.TimeoutExpired: return False, f"the compile took longer than {p['latex.seconds']} seconds and was stopped"
         out = r.stderr + '\n' + r.stdout
         if more and p['latex.network'] and 'errors were issued by BibTeX' in out: continue          # a style that is not here yet does not end the compile, only the references are missing
+        lost = missing(folder, main)
+        if lost: return False, clean.clean(p, 'not found, so the references would come out as "?": ' + ', '.join(lost))[:500]
         if r.returncode == 0 and os.path.exists(os.path.join(folder, main[:-4] + '.pdf')): return True, ''
     E = [l for l in out.split('\n') if re.match(r'error|!|(?:\./)?[^\s:]+:\d+: ', l) and not re.search(r'something bad happened|unrecoverable error|^error: th|fatal error occurred', l)] or [l for l in out.split('\n') if l.strip()][-6:]
     E = [l for l in E if not l.startswith('!')] or E

@@ -74,9 +74,9 @@ def lift(ours, theirs, keep, R, bib=False):
 
 
 def blank(t):
-    """Is this the empty project that Overleaf makes? No text of its own between \\begin{document} and \\end{document}"""
-    m = re.search(r'\\begin\{document\}(.*?)\\end\{document\}', '\n'.join(bare(l) for l in t.split('\n')), re.S)
-    return not re.sub(r'\\maketitle|\\section\{Introduction\}|\s', '', m[1]) if m else len(t.split()) < 30
+    """Is this the empty project that Overleaf makes? Only the commands of its template, no text"""
+    t = '\n'.join(bare(l) for l in t.split('\n'))
+    return not re.sub(r'\\(?:documentclass|usepackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\}|\\(?:title|author|date)\s*\{(?:[^{}]|\{[^{}]*\})*\}|\\(?:begin|end)\{document\}|\\maketitle|\\section\{Introduction\}', '', t).strip()
 
 
 # ---- one paper
@@ -155,7 +155,7 @@ class Joined(latex.Paper):
             if taken: raise Stop('other files of the same name are here: ' + ', '.join(taken)[:200])
             if dry: return f'would take {len(T)} files from Overleaf'
             os.makedirs(s.root, exist_ok=True); s.take(T, {f: x for f in T for x in [s.disk(f)] if x is not None}); s.setbase(T); s.begin(v, comm(T, s.R), []); return f'{len(T)} files taken from Overleaf' + s.rest(there)
-        first = set(there) <= {s.main} and blank(there.get(s.main, b'').decode(errors='replace')); out = s.outgoing(mine, set())
+        first = set(there) <= {s.main, 'main.tex'} and all(blank(x.decode(errors='replace')) for x in there.values()); out = s.outgoing(mine, set())
         if not first:
             other = [f for f in T if f in out and out[f] != T[f] or f not in out and s.disk(f) not in (None, T[f])]
             if other: raise Stop('Overleaf already has a paper, and these files differ from the ones here: ' + ', '.join(sorted(other))[:300] + '. Nothing was changed. Make them the same on one side, then join again')
@@ -164,7 +164,7 @@ class Joined(latex.Paper):
         s.alone(out)
         if dry: return f"would send {', '.join(sorted(f for f in out if there.get(f) != out[f])) or 'nothing'}" + ('' if first else f"; would take {', '.join(sorted(f for f in T if s.disk(f) is None)) or 'nothing'}")
         if not s.p['overleaf.send']: raise Stop('overleaf.send is off: the files that would be sent are in ' + s.p.rel(os.path.join(s.dir, 'out')))
-        c = s.push(v, there, out) if any(there.get(f) != x for f, x in out.items()) else v; more = {} if first else {f: x for f, x in T.items() if f not in out}
+        c = s.push(v, there, out, [f for f in there if f not in out] if first else []) if any(there.get(f) != x for f, x in out.items()) else v; more = {} if first else {f: x for f, x in T.items() if f not in out}
         s.take(more, {f: x for f in more for x in [s.disk(f)] if x is not None}); s.setbase({**more, **mine}); s.begin(c, comm(more, s.R), sorted(out)); return f'joined, {sum(there.get(f) != x for f, x in out.items())} files sent' + (f', {len(more)} files of Overleaf are here too' if more else '') + s.rest(there)
     def begin(s, c, keep, sent): s.store(dict(commit=c, keep=sorted(keep), sent=sent, time=time.time(), address=s.address))
     def rest(s, there): o = sorted(f for f in there if not s.known(f)); return f"; left on Overleaf only: {', '.join(o)[:200]}" if o else ''
@@ -195,21 +195,27 @@ class Joined(latex.Paper):
             lost = [f for f in x0 if f not in there and f in mine]
             for f in x0:
                 if f not in there: lifted.pop(f, None)
-        fix = os.path.join(s.home, 'conflict'); was = fix + '.here'; then = fix + '.there'
+        fix = os.path.join(s.home, 'conflict'); was = fix + '.here'; then = fix + '.there'; made = fix + '.made'          # conflict/ is put right by hand; the others: the text here, on Overleaf, and what stood in conflict/ first
+        def lay(f, x, h, r): [put(os.path.join(d, f), y) for d, y in ((was, h), (then, r), (made, x), (fix, x))]
+        def worked(f): a, b = os.path.join(fix, f), os.path.join(made, f); return os.path.isfile(a) and os.path.isfile(b) and raw(a) != raw(b)
         if resolved:
             if not bad: return 'there is no conflict'
             for f in list(bad):
                 if not os.path.isfile(os.path.join(fix, f)) or not os.path.isfile(os.path.join(then, f)): continue
                 r = raw(os.path.join(fix, f)); h = s.disk(f) or b''; h0 = raw(os.path.join(was, f))
                 if f.endswith(TEXT) and MARK.search(r.decode()): raise Stop(f'{f} in conflict/ still contains marks')
-                if f.endswith(TEXT): m, k = merge(s.p, h, h0, r); m, k2 = merge(s.p, m, raw(os.path.join(then, f)), both[f], 'Overleaf')
+                if f.endswith(TEXT):
+                    m, k = merge(s.p, h, h0, r); k2 = 0
+                    if not k: m, k2 = merge(s.p, m, raw(os.path.join(then, f)), both[f], 'Overleaf')
                 else: m, k, k2 = r, h != h0, both[f] != raw(os.path.join(then, f))
-                if k or k2: shutil.rmtree(then, ignore_errors=True); raise Stop(f"CONFLICT: {f} has been changed {'here' if k else 'on Overleaf'} since; the next round writes conflict/ anew")
+                if k or k2:
+                    if f.endswith(TEXT): lay(f, m, h, raw(os.path.join(then, f)) if k else both[f])
+                    else: os.replace(os.path.join(fix, f), keepname(s.home, f)); lay(f, both[f], h, both[f])
+                    raise Stop(f"CONFLICT: {f} has been changed again {'here' if k else 'on Overleaf'}: {s.p.rel(fix)}/{f} contains both versions again, put it right and repeat")
                 new[f] = m; mine.setdefault(f, h); lifted[f] = both[f]; bad.pop(f)
         if bad:
-            if not dry and any((raw(os.path.join(d, f)) if os.path.isfile(os.path.join(d, f)) else None) != y for f in bad for d, y in ((was, s.disk(f) or b''), (then, both[f]))):          # half resolved files are not written over while nothing has changed
-                for d in (fix, was, then): os.path.isdir(d) and os.replace(d, keepname(s.home, d))
-                for f, x in bad.items(): put(os.path.join(fix, f), x); put(os.path.join(was, f), s.disk(f) or b''); put(os.path.join(then, f), both[f])
+            for f, x in bad.items():
+                if not dry and not worked(f): lay(f, x, s.disk(f) or b'', both[f])          # what somebody has begun to put right is never written over
             raise Stop(f"CONFLICT: changed in the same place here and on Overleaf: {', '.join(sorted(bad))}. Nothing was changed. The text with both versions is in {s.p.rel(fix)}/: put it right there, then agraph overleaf resolved {s.x['key']}")
         if lost: raise Stop('CONFLICT: removed on Overleaf, but the paper here still reads it: ' + ', '.join(lost))
         changed = {f: x for f, x in new.items() if mine.get(f) != x}
@@ -220,7 +226,7 @@ class Joined(latex.Paper):
         done = s.take(changed, {f: mine[f] for f in changed if f in mine})
         if v != S['commit']:
             s.setbase(lifted); S = dict(S, commit=v, keep=sorted(keep), time=time.time()); s.store(S)
-            for d in (fix, was, then): os.path.isdir(d) and os.replace(d, keepname(s.home, d))
+            for d in (fix, was, then, made): os.path.isdir(d) and os.replace(d, keepname(s.home, d))
         full = s.ours(); told = f"taken over from Overleaf: {', '.join(done)}" if done else ''
         if any(f in full and full[f] != x for f, x in changed.items()): raise Stop('WAIT files are being changed here; the next round tries again')
         out = s.outgoing(full, keep); drop = [f for f in S['sent'] if f in there and f not in out and f in lifted and there[f] == s.out(f, lifted[f], keep)]          # no longer read by the paper, and not touched on Overleaf

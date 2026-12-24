@@ -34,6 +34,10 @@ The tool is unfinished and has had little or no trial with real agents: read `RE
 5. The user's lasting decisions go into `agents/DECISIONS.md` with the date, before you act.
 6. When you are asked to hand over: bring `agents/main_session.md` up to date, then `./agraph handover ready main`.
 
+## Drafts and Overleaf
+- `./agraph serve` shows the pages on this machine and takes what the user saves on the page of a draft. `./agraph overleaf dry|sync|resolved <paper>` acts for a joined paper ([Drafts](../docs/DRAFTS.md)).
+- Only the user joins a paper with Overleaf (`agraph overleaf join <paper>`, in a terminal of their own). Never ask for the token.
+
 ## Pause, stop, check
 - Pause or stop: `./agraph pause` or `stop`, then tell the agents yourself; the commands do not reach them. Details: `./agraph role main`.
 - On again: `./agraph resume`, then write to the agents.

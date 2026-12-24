@@ -1,5 +1,5 @@
 # anrunw-agentic-graph
-A command, `agraph`, that keeps a research project running in which several AI agents work together on experiments and papers. A process on your machine submits jobs, checks the agents and their notes, raises alerts, commits every hour, and draws web pages: one shows what each agent is doing, and one for each paper shows its experiments. This process uses no AI model.
+A command, `agraph`, that keeps a research project running in which several AI agents work together on experiments and papers. A process on your machine submits jobs, checks the agents and their notes, raises alerts, commits every hour, and draws web pages: one shows what each agent is doing, one for each paper shows its experiments, and one for each draft shows its LaTeX source beside the PDF. This process uses no AI model.
 
 Each agent keeps a file from which a fresh agent can go on. When an agent has used most of its context, `agraph` asks it to hand over at a moment it chooses.
 
@@ -31,7 +31,10 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 - anything with the real Codex CLI
 - jobs on a real Kubernetes cluster with the present version
 - uploading the pages, and a page agent
-- Linux
+- a real Overleaf project
+- latexmk and TeX Live
+- saving a change on a web copy of the page of a draft (claude.ai)
+- Linux, also `bwrap`
 
 **Tried:**
 
@@ -43,6 +46,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 | Codex CLI | invented conversations and a replacement for its command, written from the documentation and source of version 0.154.0 |
 | Any other program | typed reports, and tests in which commands play the agent |
 | Kubernetes | a replacement for `kubectl` |
+| Pages of drafts, saved changes, Overleaf | tests with a local bare repository in the place of Overleaf, real tectonic, and the bread example by hand in Chrome on macOS. [Drafts](docs/DRAFTS.md) |
 
 What was seen in the real Claude Code sessions:
 - The main session got its notes file at the start, when it was opened again and after it was compacted.
@@ -57,7 +61,7 @@ What was seen in the real Claude Code sessions:
 **Tests:** on 24 December 2026 all 91 passed on macOS in 5 minutes, with commit 45a8211. In the complete run before that, one failed and showed a real fault: jobs could still start just after a pause. It is repaired and has a test of its own.
 
 ## Install
-You need Python 3.11 or newer and git. There are no other packages. It has been run on macOS only; Linux should work and has not been tried.
+You need Python 3.11 or newer and git. There are no other packages. The pages of drafts also need tectonic or latexmk, and poppler. It has been run on macOS only; Linux should work and has not been tried.
 ```
 git clone <address of this page> anrunw-agentic-graph
 cd anrunw-agentic-graph
@@ -68,7 +72,7 @@ An invented project about bread with two papers. It runs two short jobs and draw
 ```
 python3 example/run.py bread
 ```
-The folder `bread` must be empty or not exist. Then open `bread/pages/agents/index.html`; it has links to the pages of experiments.
+The folder `bread` must be empty or not exist. Then open `bread/pages/agents/index.html`; it has links to the pages of experiments. The page of the draft of paper P1 is `bread/pages/draft-p1/index.html`. To edit on it, run `python3 example/run.py bread --keep` instead, then `bread/agraph serve`.
 
 ## First commands
 ```
@@ -85,9 +89,10 @@ cd ../jam
 After that, `./agraph role main` says what the main session does, and `./agraph help` lists all commands.
 
 ## What it does by itself
-- It makes a git repository in the project folder and commits there every hour. It never pushes.
+- It makes a git repository in the project folder and commits there every hour. It pushes nowhere, except to the Overleaf project of a paper that you have entered and joined.
 - It runs only the jobs that are written into the queue folder.
 - It writes the pages to the project folder and uploads nothing.
+- It writes into the folder of a paper the PDF and the changes that come from the page of its draft or from Overleaf.
 
 ## Tests
 ```
@@ -97,6 +102,7 @@ They take several minutes and use replacements for `kubectl`, `codex` and `claud
 
 ## More
 - [Guide](docs/GUIDE.md): from an empty folder to a running project
+- [Drafts](docs/DRAFTS.md): the page of a draft, editing on it, Overleaf
 - [Skill for Claude Code](skill/SKILL.md), with how to install it
 - [Automation](docs/AUTOMATION.md): what runs by itself, with and without hooks
 - [Adapters](docs/ADAPTERS.md): agents of other programs, and how to write an adapter

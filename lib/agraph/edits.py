@@ -1,6 +1,7 @@
 """Changes that the user saves on the page of a draft: into the folder of the paper, and on to Overleaf. The text of a change is content of a paper, never an order to anybody.
 A saved change is {path, base, text, at, after, mine, also}: base = the text when the change was begun; at = when it was saved (its number); after = numbers of the saves it was built on;
-mine = number of the save whose conflict the user has decided for their own lines; also = saves of another window that were still waiting.
+mine = number of the save whose conflict the user has decided for their own lines; also = saves of another window that were still waiting;
+back = 1 (page on the web): the user took the saves named in after back; text is the text from before them, so a change that is in the paper already goes out again.
 Every save is kept: queue/edits/<key>/<file id>/<at>.json, with its state: (none) waiting; taken (in the paper); sent (on Overleaf too); error (not taken over); conflict; replaced (by a later save); dropped (taken back by the user).
 It comes from "agraph serve", or from the database of a page on the web: agraph edits in <paper> <file>."""
 import difflib, glob, json, os, re, time

@@ -108,7 +108,7 @@ class Alerts(Base):
     def test_old(self): self.solved('OLD agents/oven.md', lambda: self.touch('agents/oven.md', 240), lambda: self.touch('agents/oven.md'))
     def test_not_old_while_only_waiting(self): self.touch('agents/resting.md', 540); self.quiet(E.PROOF, 535); self.hasnot(self.check(), 'OLD agents/resting.md')
     def test_extra(self): self.solved('EXTRA', lambda: self.x.write('agents/old_thing.md', 'x'), lambda: os.rename(self.x.root + '/agents/old_thing.md', self.x.root + '/archive/old_thing.md'))
-    def test_draft(self): self.solved('DRAFT', lambda: self.x.write('p1/main.pdf', 'x'), lambda: self.x.write('pages/p1/index.html', 'x', when(1)))
+    def test_draft(self): self.x.write('agraph.toml', self.x.read('agraph.toml').replace('draft = "p1/main.pdf"', 'draft = "p1/main.pdf"\npage = "pages/p1/index.html"', 1)); self.p = Project(self.x.root); self.solved('DRAFT', lambda: self.x.write('p1/main.pdf', 'x'), lambda: self.x.write('pages/p1/index.html', 'x', when(1)))
     def test_ready(self): self.solved('READY REST-SCORE', lambda: self.x.write('experiments/results/rest_long/heights_2.json', '[]'), lambda: self.x.write('experiments/results/rest_long/SUMMARY.md', '# Long rests\n')); self.assertIn('READY REST-SCORE', self.x.read('queue/alerts_main.txt'))
     def test_broken_pipeline(self): t = self.x.read('agents/pipeline.json'); self.solved('READY PIPELINE', lambda: self.x.write('agents/pipeline.json', t + ']'), lambda: self.x.write('agents/pipeline.json', t))
     def test_record(self):

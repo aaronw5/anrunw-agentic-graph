@@ -15,15 +15,26 @@ Every automatic step is a plain command of `agraph`. The loop (`agraph start`) r
 | Writing style | findings appear after the file was written with the editing tool of the program | checked with the other checks (alert STYLE); `agraph style <file>` at any time | up to a quarter of an hour |
 | Messages between agents | beside the next tool result | end the wait, come with the next report, or notify the agent where a script can | an agent at work reads them later |
 | Pages, commits, copies, jobs, notes, next steps | no hook: always the loop | the same | nothing |
+| Page of a draft, changes saved on it ([Drafts](DRAFTS.md)) | no hook: always the loop | the same | nothing |
+| Rounds with Overleaf, for joined papers | no hook: always the loop | the same | nothing |
 
 ## The loop
-One process on this machine, without a model. It reads files and the list of processes, and writes only into the queue folder and the pages folder, apart from commits and the copy.
+One process on this machine, without a model. It reads files and the list of processes, and writes into the queue folder and the pages folder. Apart from these it writes commits, the copy, and in the folder of a paper the PDF and the changes that come from the page of the draft or from Overleaf.
 
-- Every turn (`checks.turn_seconds`, 90 seconds): commit if one is due, look at the agents, notify those that can be reached and have something waiting, submit jobs, draw the pages.
+- Every turn (`checks.turn_seconds`, 90 seconds): commit if one is due, look at the agents, notify those that can be reached and have something waiting, submit jobs, take over saved changes, do the rounds with Overleaf that are due (every `overleaf.every_minutes`, 10 minutes), draw the pages. While the project is paused or stopped, no change is taken over and nothing goes to or comes from Overleaf.
 - Every `checks.every_minutes` (15 minutes): agents, notes, next steps, jobs, style, remote branches, web copies. Each problem becomes an alert.
 - An alert is written to `queue/alerts.txt` for operations or `queue/alerts_main.txt` for the main session. It is repeated every hour while the problem lasts. After two hours the main session hears of it too, except for alerts about handovers. When the problem is gone, `queue/log.txt` says SOLVED.
 - When its own files or `agraph.toml` change, it tries the new version in a dry turn and loads it only if that works.
 - Without the loop nothing in this table happens. `agraph check` and `agraph status` say so, and every `agraph wait ops` and `agraph wait main` ends with that message.
+
+### Alerts about drafts
+| Alert | Meaning |
+|---|---|
+| DRAFT | the newest form of a draft is not shown, for instance because the source does not compile. For a paper with a page of your own (`page`): the PDF is newer than that page. Said when two checks in a row see it |
+| PRIVATE | a file of a paper is not shown on the page of the draft, because it contains personal data (`private.allowed`) |
+| EDIT | a change saved on the page is in conflict with the text of the paper. The user decides on the page |
+| UNREAD | the web copy of a draft has not been read for more than three times `draft.web_edits_minutes`: changes saved there wait |
+| OVERLEAF | a round did not succeed: a conflict, a change that does not compile, personal data, or a failure of git. A failure to reach Overleaf is said after an hour |
 
 ## Hooks
 A hook calls `lib/agraph/hook.sh`, which ends at once when there is nothing to do and for sessions that do not belong to the project. An error inside a hook is written to `queue/errors.txt` and does not disturb the session.
