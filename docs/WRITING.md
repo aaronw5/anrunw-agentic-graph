@@ -1,5 +1,5 @@
 # Writing a paper
-Guidance to be applied with judgement, not law. The owner's decisions in the rules of the project come first. Do not chop the prose apart to satisfy a rule.
+Guidance to be applied with judgement, not law. The user's decisions in the rules of the project come first. Do not chop the prose apart to satisfy a rule.
 
 **Prose**
 - Plain, connected sentences that follow a line of reasoning. Join facts through their reason instead of listing them.

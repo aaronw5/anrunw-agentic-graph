@@ -1,25 +1,25 @@
 # Automation
 Every automatic step is a plain command of `agraph`. The loop (`agraph start`) runs it by the clock, for agents of every program. A program with hooks calls the same command sooner, at the event itself. So a project works without hooks; what is lost then is time, and in two cases the agent has to do something itself.
 
-`agraph programs` shows what the shell sees of each program of a project. `agraph hooks` shows whether the hooks are installed, `agraph hooks --install` adds them after a question.
+`agraph programs` shows what agraph sees of each program of a project. `agraph hooks` shows whether the hooks are installed, `agraph hooks --install` adds them after a question.
 
 | What | With hooks | Without hooks | Lost without hooks |
 |---|---|---|---|
-| Request to hand over | appears beside the next tool result of the full agent | ends its `agraph wait`, comes with its `agraph report`, or the loop wakes it where a script can | an agent that works for long without waiting hears it later; operations gets the alert PREPARE |
-| Restart file after the conversation was shortened | the main session gets the file at once, other agents a note | the agent reads its file, or runs `agraph reload` | nobody reminds the agent |
+| Request to hand over | appears beside the next tool result of the full agent | ends its `agraph wait`, comes with its `agraph report`, or the loop notifies it where a script can | an agent that works for long without waiting hears it later; operations gets the alert PREPARE |
+| Notes file after the conversation was shortened | the main session gets the file at once, other agents a note | the agent reads its file, or runs `agraph reload` | nobody reminds the agent |
 | Usage limit | seen at once | seen at the next turn of the loop, from the conversation or from `agraph report "<name>" limit` | up to a turn of the loop |
-| Waking after a limit | the main session gets the list when the user writes | alert LIMIT, `agraph wake`; the loop wakes agents of programs a script can wake | nothing, as long as the main session waits with `agraph wait main` |
+| Message to the agents after a limit | the main session gets the list when the user writes | alert LIMIT, `agraph notify`; the loop notifies agents of programs a script can reach | nothing, as long as the main session waits with `agraph wait main` |
 | Start and end of an agent | agents are checked and the pages drawn at once | at the next turn of the loop | up to a turn of the loop |
-| Advice before an agent is started | shown before every start | restart/WHEN_TO_START_AN_AGENT.md, named in the rules | the reminder |
-| Forbidden commands | the command is refused before it runs | a rule; `agraph guard "<command>"` answers beforehand; a push is found afterwards (alert PUSH) | the refusal. A deletion in a cluster is not found afterwards |
+| Advice before an agent is started | shown before every start | agents/WHEN_TO_START_AN_AGENT.md, named in the rules | the reminder |
+| Forbidden commands | the command is refused before it runs | a rule; `agraph allowed "<command>"` answers beforehand; a push is found afterwards (alert PUSH) | the refusal. A deletion in a cluster is not found afterwards |
 | Writing style | findings appear after the file was written with the editing tool of the program | checked with the other checks (alert STYLE); `agraph style <file>` at any time | up to a quarter of an hour |
-| Messages between agents | beside the next tool result | end the wait, come with the next report, or wake the agent where a script can | an agent at work reads them later |
+| Messages between agents | beside the next tool result | end the wait, come with the next report, or notify the agent where a script can | an agent at work reads them later |
 | Pages, commits, copies, jobs, notes, next steps | no hook: always the loop | the same | nothing |
 
 ## The loop
 One process on this machine, without a model. It reads files and the list of processes, and writes only into the queue folder and the pages folder, apart from commits and the copy.
 
-- Every turn (`checks.turn_seconds`, 90 seconds): commit if one is due, look at the agents, wake those that can be woken and have something waiting, submit jobs, draw the pages.
+- Every turn (`checks.turn_seconds`, 90 seconds): commit if one is due, look at the agents, notify those that can be reached and have something waiting, submit jobs, draw the pages.
 - Every `checks.every_minutes` (15 minutes): agents, notes, next steps, jobs, style, remote branches, web copies. Each problem becomes an alert.
 - An alert is written to `queue/alerts.txt` for operations or `queue/alerts_main.txt` for the main session. It is repeated every hour while the problem lasts. After two hours the main session hears of it too, except for alerts about handovers. When the problem is gone, `queue/log.txt` says SOLVED.
 - When its own files or `agraph.toml` change, it tries the new version in a dry turn and loads it only if that works.
@@ -30,10 +30,10 @@ A hook calls `lib/agraph/hook.sh`, which ends at once when there is nothing to d
 
 | Kind | Called when | What it does |
 |---|---|---|
-| session | a session starts, is opened again or was shortened | restart file for the main session, a note for an agent |
+| session | a session starts, is opened again or was shortened | notes file for the main session, a note for an agent |
 | tool | an agent has used a tool | messages, request to hand over |
 | written | an agent has written a file the user reads | findings of the style check |
-| prompt | the user has written to the main session | agents to wake |
+| prompt | the user has written to the main session | agents to notify |
 | spawn | an agent is about to be started | the short rule on starting agents |
 | command | a shell command is about to run | refuses forbidden ones |
 | started, stopped, limit | an agent starts, ends or meets a limit | checks the agents and draws the pages |

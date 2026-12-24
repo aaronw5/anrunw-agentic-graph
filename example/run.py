@@ -8,10 +8,10 @@ import project as E
 def main(folder, keep=False):
     if os.path.exists(folder) and os.listdir(folder): sys.exit(f'{folder} is not empty')
     x = E.build(folder); x.write('agraph.toml', x.read('agraph.toml').replace('[context]', '[checks]\nturn_seconds = 5\n\n[context]').replace('at_once = 2', 'at_once = 1'))
-    W = [x.background('wait', 'ops'), x.background('wait', 'main'), x.background('wait', 'jobs', 'rest-long-1', 'rest-long-2', '--agent', 'restart/resting.md')]; time.sleep(1)
+    W = [x.background('wait', 'ops'), x.background('wait', 'main'), x.background('wait', 'jobs', 'rest-long-1', 'rest-long-2', '--agent', 'agents/resting.md')]; time.sleep(1)
     print(x.agraph('start', ok=0).strip()); end = time.time() + 90
     while W[2].poll() is None and time.time() < end: time.sleep(.5)
-    print('the waiting agent was woken:', W[2].communicate()[0].strip() if W[2].poll() is not None else 'NO'); time.sleep(7)
+    print('the waiting agent was notified:', W[2].communicate()[0].strip() if W[2].poll() is not None else 'NO'); time.sleep(7)
     print(x.agraph('status')); print(x.agraph('queue')); print('pages:', ', '.join(os.path.join(x.root, 'pages', n, 'index.html') for n in ('agents', 'experiments')))
     if not keep:
         print(x.agraph('end').strip())

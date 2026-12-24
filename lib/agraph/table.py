@@ -18,29 +18,29 @@ def add(p, name, i=None, plain=None, does=None, then=None, file=None, role=None)
     if i and valid(p, i): return 1, valid(p, i)
     new = not i; i = i or files(p).new(name)
     if new or re.fullmatch(files(p).ids, i) and adapters.of(p, i) is files(p) and not files(p).has(i): files(p).report(i, name=name, parent=adapters.me(p) or 'main')
-    r = file or f"{p['folders.restart']}/{re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')}.md"; f = p.file('agents')
+    r = file or f"{p['folders.agents']}/{re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')}.md"; f = p.file('table')
     util.write(f, util.read(f).rstrip('\n') + f"\n| {name} | {i} | {plain or does or ''} | {does or plain or ''} | {r} | {then or ''} |\n")
     if not os.path.exists(p.at(r)):
         k = (p.named(name) or {}).get('paper'); part = f"Your role: `agraph role {role}{' ' + k if k else ''}`.\n" if role else ''
         util.write(p.at(r), f"# {name}\nNow: {'Not started yet.' if new else 'Has just started.'}\n## Task\n{part}{does or plain or ''}\n## State\n{util.utc()}: {'not started yet' if new else 'started'}.\n## Next\n\n## Closed\nEverything listed as closed in {p['files.rules']}.\n## Results\nNone.\n")
-    return 0, f'{name} is in the table with the id {i}; restart file {r}' + (f'. Bring its section Next up to date, then: agraph launch "{name}"' if new else '')
+    return 0, f'{name} is in the table with the id {i}; notes file {r}' + (f'. Bring its section Next up to date, then: agraph launch "{name}"' if new else '')
 
 
 def line(p, r):
-    L = util.read(p.file('agents')).splitlines(); return L, next(k for k, l in enumerate(L) if re.match(rf"^\| *{re.escape(r['name'])} *\| *{re.escape(r['id'])} *\|", l))
+    L = util.read(p.file('table')).splitlines(); return L, next(k for k, l in enumerate(L) if re.match(rf"^\| *{re.escape(r['name'])} *\| *{re.escape(r['id'])} *\|", l))
 
 
 def replace(p, name, i):
     r = p.named(name)
     if not r: return 1, f'no row {name}'
     if valid(p, i): return 1, valid(p, i)
-    L, k = line(p, r); L[k] = re.sub(r'^(\| *[^|]+\| *)' + re.escape(r['id']), lambda m: m[1] + i, L[k]); util.write(p.file('agents'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: now {i}"
+    L, k = line(p, r); L[k] = re.sub(r'^(\| *[^|]+\| *)' + re.escape(r['id']), lambda m: m[1] + i, L[k]); util.write(p.file('table'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: now {i}"
 
 
 def remove(p, name):
     r = p.named(name)
     if not r: return 1, f'no row {name}'
-    L, k = line(p, r); del L[k]; util.write(p.file('agents'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: taken out; its restart file {r['file']} goes to {p['folders.archive']}/ when it is no longer needed"
+    L, k = line(p, r); del L[k]; util.write(p.file('table'), '\n'.join(L) + '\n'); return 0, f"{r['name']}: taken out; its notes file {r['file']} goes to {p['folders.archive']}/ when it is no longer needed"
 
 
 def program(p, r, name=None):
@@ -81,7 +81,7 @@ def report(p, name, state=None, context=None, until=None):
     """An agent says itself what it does. For agents whose program shows it, only the messages are printed."""
     from . import events, mail
     i = adapters.who(p, name) if name else adapters.me(p); S = adapters.load(p, 'files').STATES
-    if not i: return 1, f'no agent "{name or ""}" in {p["files.agents"]}'
+    if not i: return 1, f'no agent "{name or ""}" in {p["files.table"]}'
     if state not in S: return 1, 'usage: agraph report "<name>" ' + '|'.join(S) + ' [--context <per cent>] [--until <UTC time at which a usage limit ends, 2030-01-31T12:00>]'
     try: context = None if context is None else round(float(str(context).strip(' %'))); until = None if until is None else util.seconds((until.rstrip('Z') + ':00:00')[:19] if len(until.rstrip('Z')) < 19 else until)
     except ValueError: return 1, '--context is a number (per cent), --until a UTC time such as 2030-01-31T12:00'
@@ -94,7 +94,7 @@ def report(p, name, state=None, context=None, until=None):
 
 def context(p, name):
     i = adapters.who(p, name) if name else adapters.me(p) or 'main'
-    if not i: return 1, f'no agent "{name}" in {p["files.agents"]}'
+    if not i: return 1, f'no agent "{name}" in {p["files.table"]}'
     a, _ = adapters.target(p, i); r = a.filled(i)
     if not r: return 1, f'what fills this context is not known ({a.title})'
     s = sum(r['kinds'].values()) or 1; F = sorted(r['files'].items(), key=lambda x: -x[1][0])[:10]
@@ -106,9 +106,9 @@ def programs(p):
     out = []
     for a in adapters.used(p):
         out.append(f"{a.name}: {a.title}" + (' (program of the main session)' if a is adapters.first(p) else ''))
-        out.append('  seen by itself: ' + (', '.join(a.knows) or 'nothing; its agents say what they do with agraph report') + f"; a script can {' and '.join([w for w, y in (('start', a.can_start), ('wake', a.can_wake)) if y]) or 'neither start nor wake'} its agents")
+        out.append('  seen by itself: ' + (', '.join(a.knows) or 'nothing; its agents say what they do with agraph report') + f"; a script can {' and '.join([w for w, y in (('start', a.can_start), ('notify', a.can_notify)) if y]) or 'neither start nor notify'} its agents")
         try: lack = a.hooks.wanted()[1] if a.hooks else None
         except ValueError as e: lack = str(e)
-        out.append('  hooks: ' + ('the program has none, or the shell does not use them; the loop does the work by the clock' if lack is None else lack if isinstance(lack, str) else 'installed in ' + a.hooks.file() if not lack else 'not installed (' + ', '.join(lack) + '): agraph hooks --install'))
+        out.append('  hooks: ' + ('the program has none, or agraph does not use them; the loop does the work by the clock' if lack is None else lack if isinstance(lack, str) else 'installed in ' + a.hooks.file() if not lack else 'not installed (' + ', '.join(lack) + '): agraph hooks --install'))
         out += [f'  {k}: {a.word(k)}' for k in adapters.WORDS]
     return 0, '\n'.join(out)

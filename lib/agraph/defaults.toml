@@ -5,8 +5,8 @@
 name = "project"
 
 [folders]
-restart = "restart"                 # restart file of every agent
-done = "restart/done"               # empty files that say "this next step has been taken"
+agents = "agents"                   # notes file of every agent
+done = "agents/done"               # empty files that say "this next step has been taken"
 archive = "archive"                 # old versions; nothing is deleted
 notes = "notes"
 plans = "experiments/plans"         # predictions, stored before the data are read
@@ -16,13 +16,13 @@ pages = "pages"                     # web pages drawn by scripts
 
 [files]
 state = "STATE.md"                  # one entry per result, failures included
-ledger = "experiments/LEDGER.md"    # one line per job
+jobs = "experiments/JOBS.md"        # one line per job
 rules = "AGENTS.md"                 # rules for every agent; many programs read this file by themselves
-decisions = "restart/DECISIONS.md"  # what the user has decided, and the facts of the project
-agents = "restart/AGENT_TABLE.md"    # table of the agents at work
-main = "restart/main_session.md"    # restart file of the main session
-main_id = "restart/MAIN_SESSION"    # program and id of the main session, newest last
-pipeline = "restart/pipeline.json"  # next steps and the files that start them
+decisions = "agents/DECISIONS.md"  # what the user has decided, and the facts of the project
+table = "agents/AGENT_TABLE.md"     # table of the agents at work
+main = "agents/main_session.md"    # notes file of the main session
+main_id = "agents/MAIN_SESSION"    # program and id of the main session, newest last
+pipeline = "agents/pipeline.json"  # next steps and the files that start them
 entered = "experiments/results_entered.json"
 pages = "pages/PAGES.md"            # address of each web page
 results = ["SUMMARY.md", "*_judged*.md"]   # names of files that hold a scored result
@@ -31,7 +31,7 @@ closed = []                         # path patterns that no page may show
 [programs]
 use = ["files"]                     # adapters (lib/agraph/adapters): "claude_code", "codex", "files", or the path of your own; the first one is the program of the main session
 folder = "."                        # folder in which the agents' program is started for this project
-wake_by_loop = true                 # agents of programs that a script can wake are woken by the loop, for instance after a usage limit
+notify_by_loop = true                 # agents of programs that a script can reach are notified by the loop, for instance after a usage limit
 
 [programs.claude_code]
 home = "~/.claude"
@@ -44,7 +44,7 @@ options = ["--sandbox", "workspace-write"]     # added to every "codex exec"; wi
 
 [programs.files]
 start = ""                          # command that starts an agent of any other program; {root} {id} {prompt} are filled in ({prompt} = a file)
-wake = ""                           # command that gives an existing agent a message
+notify = ""                           # command that gives an existing agent a message
 
 [context]
 share = 60                          # per cent of its context at which an agent is asked to hand over
@@ -54,11 +54,11 @@ turn_seconds = 90                   # one turn of the loop
 wait_seconds = 5                    # how often a wait looks
 every_minutes = 15                  # agents, notes, jobs, next steps
 silent_minutes = 30                 # an agent in the middle of a turn that writes nothing for this long is stuck
-notes_hours = 2.5                   # a restart file may lag behind its agent's work by this much
+notes_hours = 2.5                   # a notes file may lag behind its agent's work by this much
 repeat_minutes = 60                 # an open alert is said again
 escalate_minutes = 120              # then the main session is told as well
 late_minutes = 30                   # after a request to hand over
-lost_minutes = 15                   # an agent has handed back and nobody has followed it
+no_successor_minutes = 15                   # an agent has sent its final report and nobody has followed it
 report_minutes = 120                # an agent that only reports itself has said nothing for this long
 round_minutes = 120                 # regular round of the operations agent
 page_minutes = 15                   # the web copy may be behind by this much
@@ -86,11 +86,11 @@ shells_at_once = 2                  # interactive pods
 helper = ""                         # optional, e.g. "deploy/helper": a pod that mounts the volume, to read logs and take backups
 log_folder = ""                     # with a helper: folder on the volume with one <job>.log per job
 
-[guard]                             # commands no agent may run; refused where the program can refuse, elsewhere a rule (docs/AUTOMATION.md)
+[forbidden]                             # commands no agent may run; refused where the program can refuse, elsewhere a rule (docs/AUTOMATION.md)
 push = true                         # git push
 cluster_delete = true               # kubectl delete, drain, cordon, taint, and rm inside a pod
 allow = []                          # regular expressions: a command that matches one of them is let through
-# [[guard.refuse]]                  # your own: a regular expression for the beginning of a command, and the reason that is shown
+# [[forbidden.refuse]]                  # your own: a regular expression for the beginning of a command, and the reason that is shown
 # command = 'rm\s+-r'
 # why = "deleting folders"
 refuse = []
@@ -109,7 +109,7 @@ every_hours = 24
 
 [style]                             # what the user reads is checked against docs/WRITING_STYLE.md; hints, never a refusal
 files = ["**/*.study.md", "pages/**/*.html", "paper*/**/*.tex", "p[0-9]*/**/*.tex"]
-rules = "restart/WRITING_STYLE.md"
+rules = "agents/WRITING_STYLE.md"
 words = []                          # more words to look at
 
 [private]
@@ -120,6 +120,6 @@ words_file = ""                     # the same, one word per line, in a file out
 # [[paper]]
 # key = "P1"
 # title = "Paper 1"
-# subject = "one line for the owner"
+# subject = "one line for the user"
 # draft = "paper1/main.pdf"         # when it changes, its web page is due
 # page = "pages/paper1/index.html"

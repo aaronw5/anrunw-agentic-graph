@@ -6,27 +6,27 @@ Project
   start | end                 start or end the loop (one process on this machine)
   status                      the loop, the agents, open alerts
   pause | stop | resume       the user's switch: no new jobs and no alerts; the main session tells the agents
-  programs                    the programs of this project: what the shell sees of each, how to start, message and stop an agent there
+  programs                    the programs of this project: what agraph sees of each, how to start, message and stop an agent there
 Agents
   main this | <session id> [--program X]       this session is the main session from now on
-  reload                      the restart file of the main session and what is open; read it after the conversation was shortened
-  agent add "Name (P1)" [<id>] --plain "for the user" --does "details" [--role R] [--then "what follows"] [--file restart/x.md]
+  reload                      the notes file of the main session and what is open; read it after the conversation was shortened
+  agent add "Name (P1)" [<id>] --plain "for the user" --does "details" [--role R] [--then "what follows"] [--file agents/x.md]
   agent replace "Name" <new id>       agent remove "Name"
   launch "Name" [--program X]         start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how
   prompt "Name"               only the text an agent of this row is started with
-  role <role> [paper key]     what somebody in this role does: main, director, lead, operations, page, science, writer, style_editor, reviewer, critic, scout
+  role <role> [paper key]     what somebody in this role does: main, director, lead, operations, page, science, writer, style_editor, reviewer, internal_reviewer, proposals
   tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
-  report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program the shell cannot watch
+  report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program agraph cannot watch
   context ["Name"]            what has filled the context of an agent, as far as its program shows it
   handover show | ready "Name" | later "Name" "reason"
-  wake [--now]                which agents are stopped, and what to write to each; --now wakes those that a script can wake
-  wait ops | main | page | message | jobs <name> ... | files <path> ... [--agent "your name"] [--any] [--minutes N] [--then-wake]      ends when there is something to do; details: agraph wait
+  notify [--send]              which agents are stopped, and what to write to each; --send writes to those that a script can reach
+  wait ops | main | page | message | jobs <name> ... | files <path> ... [--agent "your name"] [--any] [--minutes N] [--then-notify]      ends when there is something to do; details: agraph wait
 Work
   jobs                        look at the running jobs           queue        every queued job and its state
   settled <job> ...           a failed job has been dealt with
   shell start|run|stop <agent> [command] | shell list           interactive pod for a short check
   entered <result file> ...   the result is written in STATE.md
-  guard "<command>"           is this command allowed here? (exit 1 = no)       guard --accept   the present remote branches are right
+  allowed "<command>"         is this command allowed here? (exit 1 = no)       allowed --accept   the present remote branches are right
   style [file ...]            places in texts for the user that should be read again
   show <file> [word ...]      headings of a long file with their sizes, or only the sections named; /text finds lines
   checks                      run all checks now, without raising alerts
@@ -89,9 +89,9 @@ def switch(p, what):
     f = p.q('PAUSED')
     if what == 'resume':
         if os.path.exists(f): os.replace(f, p.q('PAUSED.last'))
-        text = 'running again; the main session wakes the agents (agraph role main, "Pause and stop")'
+        text = 'running again; the main session writes to the agents (agraph role main, "Pause and stop")'
     else: util.write(f, f'{what} {util.utc()}\n'); text = f"{what}: no new jobs from now on; the main session tells the agents. Jobs that run go on."
-    util.append(p.q('log.txt'), f'{util.utc()} {what} by the owner\'s switch\n'); return 0, text
+    util.append(p.q('log.txt'), f'{util.utc()} {what} by the user\'s switch\n'); return 0, text
 
 
 def status(p):
@@ -130,14 +130,14 @@ def tell(p, a):
     sender = option(a, '--from'); me = adapters.who(p, sender) if sender else adapters.me(p)
     if len(a) != 2: return 1, 'usage: agraph tell "<name>" "<text>" --from "<your name>"'
     if not me: return 1, f'no agent "{sender}"' if sender else 'who writes? Add --from "<your name>" (the main session: --from main)'
-    to = adapters.who(p, a[0]); return (0, mail.tell(p, to, a[1], me)) if to else (1, f'no agent "{a[0]}" in {p["files.agents"]}')
+    to = adapters.who(p, a[0]); return (0, mail.tell(p, to, a[1], me)) if to else (1, f'no agent "{a[0]}" in {p["files.table"]}')
 
 
-def guarded(p, a):
-    from . import guard
-    if flag(a, '--accept'): return guard.accept(p)
-    if not a: return 0, 'not allowed here: ' + ('; '.join(guard.said(p)) or 'nothing is named')
-    why = guard.reason(p, ' '.join(a), os.getcwd()); return (1, f"not allowed: {why} ({p['files.rules']}). Leave it, or ask the main session, which asks the user.") if why else (0, 'allowed')
+def allowed(p, a):
+    from . import commands
+    if flag(a, '--accept'): return commands.accept(p)
+    if not a: return 0, 'not allowed here: ' + ('; '.join(commands.said(p)) or 'nothing is named')
+    why = commands.reason(p, ' '.join(a), os.getcwd()); return (1, f"not allowed: {why} ({p['files.rules']}). Leave it, or ask the main session, which asks the user.") if why else (0, 'allowed')
 
 
 def styled(p, a):
@@ -167,7 +167,7 @@ def hooked(p, a):
 
 def role(p, a):
     prog = option(a, '--program')
-    f = next((f for f in (p.folder('restart', 'roles', (a or [''])[0] + '.md'), os.path.join(REPO, 'roles', (a or [''])[0] + '.md')) if os.path.isfile(f)), None)
+    f = next((f for f in (p.folder('agents', 'roles', (a or [''])[0] + '.md'), os.path.join(REPO, 'roles', (a or [''])[0] + '.md')) if os.path.isfile(f)), None)
     if not f: return 1, 'roles: ' + ', '.join(sorted(x[:-3] for x in os.listdir(os.path.join(REPO, 'roles')) if x.endswith('.md')))
     k = a[1].lower() if len(a) > 1 else ''; x = next((x for x in p.papers if x['key'].lower() == k), None)
     if k and not x: return 1, 'papers: ' + ', '.join(y['key'] for y in p.papers)
@@ -229,7 +229,7 @@ def main(a):
         i = adapters.who(p, a[0]) if a else adapters.me(p)
         if not i: print('whose? agraph inbox "<your name>"'); return 1
         print(mail.take(p, i) or 'no messages'); return 0
-    if c == 'guard': return say(guarded(p, a))
+    if c == 'allowed': return say(allowed(p, a))
     if c == 'style': return say(styled(p, a))
     if c == 'look': return say(look(p, flag(a, '--quietly')))
     if c == 'agent': return say(agent(p, a))
@@ -239,13 +239,13 @@ def main(a):
         if a[:1] == ['show']: print('\n\n'.join(f"{i} {r['name']} [{r['state']}{': ' + r['note'] if r.get('note') else ''}]\n{handover.message(p, r)}" for i, r in handover.requests(p).items()) or 'no requests'); return 0
         if a[:1] in (['ready'], ['later']) and len(a) > 1: return say(handover.say(p, a[0], a[1], ' '.join(a[2:])))
         print('usage: agraph handover show | ready "Name" | later "Name" "reason"'); return 1
-    if c == 'wake':
+    if c == 'notify':
         from . import agents
-        if flag(a, '--now'): S = agents.wake(p); print('\n'.join(f"{x['name']} {x['id']}: {'woken, ' if done else 'not woken by this command. '}{how}" for x, done, how in S) or 'nobody to wake'); return int(any(not done for _, done, _ in S))
-        S = agents.waking(p); print('\n'.join(f"{x['id']} {x['name']} [{x['state']}]: {x['text']}" for x in S) or 'nobody to wake'); return 0
+        if flag(a, '--send'): S = agents.notify(p); print('\n'.join(f"{x['name']} {x['id']}: {'notified, ' if done else 'not notified by this command. '}{how}" for x, done, how in S) or 'nobody to notify'); return int(any(not done for _, done, _ in S))
+        S = agents.to_notify(p); print('\n'.join(f"{x['id']} {x['name']} [{x['state']}]: {x['text']}" for x in S) or 'nobody to notify'); return 0
     if c == 'wait':
         from . import wait
-        g = option(a, '--agent'); m = option(a, '--minutes'); later = flag(a, '--then-wake'); one = flag(a, '--any')
+        g = option(a, '--agent'); m = option(a, '--minutes'); later = flag(a, '--then-notify'); one = flag(a, '--any')
         if not a or a[0] not in wait.KINDS or m and not re.fullmatch(r'\d+(\.\d+)?', m): print(wait.__doc__); return 1
         try: return say(wait.main(p, a[0], a[1:], g, float(m) if m else None, later, one))
         except KeyboardInterrupt: return 130

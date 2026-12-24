@@ -1,4 +1,4 @@
-# Manifest of one job; the shell fills in the double braces. It belongs to the project: image, volumes and machines are written here.
+# Manifest of one job; agraph fills in the double braces. It belongs to the project: image, volumes and machines are written here.
 # A line that ends with "# if gpu" stays only in jobs with gpu=1 or more.
 apiVersion: batch/v1
 kind: Job

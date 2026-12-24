@@ -1,4 +1,4 @@
-"""The project: agraph.toml of its folder on top of defaults.toml. Every path of the shell comes from here."""
+"""The project: agraph.toml of its folder on top of defaults.toml. Every path comes from here."""
 import os, re, sys
 try: import tomllib
 except ImportError: sys.exit('agraph needs Python 3.11 or newer')
@@ -52,13 +52,13 @@ class Project:
         return [i for q, i in L if program in (None, q)]
 
     def table(self):
-        """Rows of the table of agents (restart/AGENT_TABLE.md): name, id, words for the owner, details, restart file, what follows, paper."""
+        """Rows of the table of agents (agents/AGENT_TABLE.md): name, id, words for the user, details, notes file, what follows, paper."""
         out = []
-        for l in util.read(self.file('agents')).splitlines():
+        for l in util.read(self.file('table')).splitlines():
             m = re.match(rf'^\| *([^|]+?) *\| *({ID}) *\|(.*)\|\s*$', l)
             if not m: continue
             c = [x.strip() for x in m[3].split('|')] + [''] * 4; g = re.search(r' \(([^()]+)\)$', m[1]); keys = {x['key'].lower(): x['key'] for x in self.papers}
-            f = re.search(r'\S+\.md', c[2]) or re.search(re.escape(self['folders.restart']) + r'/\S+?\.md', l)
+            f = re.search(r'\S+\.md', c[2]) or re.search(re.escape(self['folders.agents']) + r'/\S+?\.md', l)
             out.append(dict(name=m[1], short=re.sub(r' \([^()]+\)$', '', m[1]) if g and (g[1].lower() in keys or g[1] == 'all') else m[1], id=m[2], plain=c[0], does=c[1], file=f[0] if f else '', then=c[3], paper=keys.get(g[1].lower(), '') if g else ''))
         return out
 
@@ -70,7 +70,7 @@ class Project:
     def top(self, r): return self.kind(r) in ('operations', 'director', 'lead')          # started by the main session itself
 
     def named(self, name):
-        """A row by its name (with or without the key of the paper), id or restart file"""
+        """A row by its name (with or without the key of the paper), id or notes file"""
         T = self.table(); n = name.lower(); return next((r for r in T if n in (r['name'].lower(), r['id'].lower(), r['file'].lower())), None) or next((r for r in T if n in (r['short'].lower(), re.sub(r' \([^()]*\)$', '', r['name'].lower()))), None)
 
 

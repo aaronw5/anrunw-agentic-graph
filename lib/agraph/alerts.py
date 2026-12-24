@@ -1,11 +1,11 @@
 """One place decides when an alert is said. A problem is said when it is found, again every checks.repeat_minutes while it lasts, and after checks.escalate_minutes to the
-main session as well (except alerts about handovers, KEEP); when it has gone, the log says SOLVED. What was said is kept in queue/alerts.json, so that a restart of the loop does not say everything again.
-queue/alerts.txt wakes the operations agent, queue/alerts_main.txt the main session (agraph wait ops | main); queue/open.txt lists what is open now."""
+main session as well (except alerts about handovers, KEEP); when it has gone, the log says SOLVED. What was said is kept in queue/alerts.json, so that a new start of the loop does not say everything again.
+queue/alerts.txt notifies the operations agent, queue/alerts_main.txt the main session (agraph wait ops | main); queue/open.txt lists what is open now."""
 import re, time
 from . import util
 TWICE = ('OLD', 'LAYOUT', 'IDLE', 'QUIET', 'EXTRA', 'DRAFT')          # said only when seen in two checks in a row
 ONCE = ('LEVEL',)          # said once
-KEEP = ('PREPARE', 'LATE', 'SUCCESSOR', 'BACK', 'LOST', 'HELPER', 'LEVEL')          # stay with the one they were given to
+KEEP = ('PREPARE', 'LATE', 'SUCCESSOR', 'ENDED', 'NO_SUCCESSOR', 'HELPER', 'LEVEL')          # stay with the one they were given to
 
 
 def listing(p, A): util.write(p.q('open.txt'), ''.join(f"{util.utc(a['first'])} {a['text']}\n" for a in A.values() if a['said']))

@@ -1,4 +1,4 @@
-"""The interface between the shell and the program an agent runs in. Everything else in this repository knows nothing of any program.
+"""The interface between agraph and the program an agent runs in. Everything else in this repository knows nothing of any program.
 
 An adapter is a file adapters/<name>.py (or a .py file of the project, named by its path) with a class Adapter(Base). agraph.toml names the adapters a project uses:
     [programs]
@@ -10,10 +10,10 @@ What an adapter answers. All of it is optional: what it does not know stays None
     agents()              {id: fact(...)}: every agent of this project the program knows, at work or ended
     main()                fact(...) of the main session, or None
     background(names)     background commands of the agents that are alive: [dict(id, age in seconds, jobs named in it)], or None if they cannot be seen
-    wake(id, text)        gives an existing agent a message and lets it go on: (True, what was done) or (False, how somebody else can do it)
+    notify(id, text)        gives an existing agent a message and lets it go on: (True, what was done) or (False, how somebody else can do it)
     start(name, prompt)   starts an agent: (id, what was done) or (None, how somebody else can do it)
     here()                (id of the session, id of the agent) this command was started from, as far as the environment says so
-    hooks                 events of the program that call the shell (jsonhooks.py); None if there are none
+    hooks                 events of the program that call agraph (jsonhooks.py); None if there are none
     filled(id)            what has filled the context of an agent: dict(tokens, kinds {kind: characters}, files {file: [characters, times read]}), or None
     check()               (what is missing, notes) for "agraph check"
     words                 how this program does what the role texts ask for; keys: WORDS below
@@ -27,7 +27,7 @@ WORDS = dict(
     message='`agraph tell "<name>" "<text>"`',
     stop='Stop it with the means of your program.',
     background='Run the command and wait for its end.',
-    compact='When your program has shortened the conversation, read your restart file again.')
+    compact='When your program has shortened the conversation, read your notes file again.')
 
 
 def fact(**k):
@@ -41,14 +41,14 @@ def fact(**k):
         last='',            # 'open' in the middle of a turn, 'end' turn ended, 'limit' stopped by a usage limit, 'interrupted' by the user, 'error', '' unknown
         limit=None,         # when the limit stopped it
         resets=None,        # when the limit ends
-        handed=False,       # it has handed back: its work as this agent is over
+        final=False,       # it has sent its final report: its work as this agent is over
         full=None,          # per cent of the context that is used
         summaries=None,     # how often the program has shortened its conversation
         level=None,         # 1 = started by the main session, 2 = by one of those, ...
         sent=[],            # last messages: dict(to, time, text)
         to=[],              # ids of all it has written to
         tasks=[],           # ids of background commands it started
-        kept={})            # restart files it wrote: {path: how often}
+        kept={})            # notes files it wrote: {path: how often}
     unknown = set(k) - set(f)
     if unknown: raise TypeError(f'fact() has no {", ".join(sorted(unknown))}')
     f.update(k); return f
@@ -57,7 +57,7 @@ def fact(**k):
 class Base:
     name = ''; title = ''          # name of the file; name for people
     ids = ID                       # form of the ids of this program
-    can_wake = False               # True: wake() works from a script, so the loop may use it
+    can_notify = False               # True: notify() works from a script, so the loop may use it
     can_start = False              # True: start() works from a script
     deepest = None                 # level on which an agent can start no other agent
     knows = ()                     # for people: which of 'context', 'parents', 'limit', 'messages', 'background commands' it can see
@@ -66,13 +66,13 @@ class Base:
     env = ()
     reads = False                  # True: the program shows AGENTS.md to its agents by itself
 
-    seen = None          # what the last look found; every new look sets it back to None (crew.py)
+    seen = None          # what the last look found; every new look sets it back to None (agent_list.py)
 
     def __init__(self, p): self.p = p; self.c = p['programs'].get(self.name, {})
     def agents(self): return {}
     def main(self): return None
     def background(self, names): return None
-    def wake(self, i, text): return False, self.word('message')
+    def notify(self, i, text): return False, self.word('message')
     def start(self, name, prompt): return None, self.word('start')
     def here(self): return None, None
     def filled(self, i): return None
@@ -106,7 +106,7 @@ def of(p, i):
 
 
 def target(p, i):
-    """(adapter, id for its wake()) of an agent or of 'main'"""
+    """(adapter, id for its notify()) of an agent or of 'main'"""
     if i != 'main': return of(p, i), i
     a = first(p)
     if a.name == 'files' or used(p)[-1].has('main'): return used(p)[-1], 'main'          # it reports itself
@@ -127,7 +127,7 @@ def mine(p):
 
 
 def who(p, name):
-    """'main', or the id behind a name, an id or a restart file; None if there is no such agent"""
+    """'main', or the id behind a name, an id or a notes file; None if there is no such agent"""
     if name.lower() in ('main', 'main session', p['files.main'].lower()) or name in p.main_ids(): return 'main'
     r = p.named(name); return r['id'] if r else name if any(name in a.agents() for a in used(p)) else None
 

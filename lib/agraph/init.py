@@ -27,15 +27,15 @@ def main(a):
         for x in papers:
             k, _, r = x.partition(':'); title, _, subject = r.partition(':'); d = re.sub(r'[^a-z0-9]+', '', k.lower())
             t += f'\n[[paper]]\nkey = {toml(k)}\ntitle = {toml(title or k)}\nsubject = {toml(subject)}\ndraft = "{d}/main.pdf"\npage = "pages/{d}/index.html"\n'
-        if os.path.exists(os.path.join(root, 'AGENTS.md')): t = t.replace('[context]\n', '[files]\nrules = "restart/RULES.md"   # there was an AGENTS.md already\n\n[context]\n')
+        if os.path.exists(os.path.join(root, 'AGENTS.md')): t = t.replace('[context]\n', '[files]\nrules = "agents/RULES.md"   # there was an AGENTS.md already\n\n[context]\n')
         util.write(f, t); made.append(NAME)
     p = Project(root)
     for k in p['folders']:
         if not os.path.isdir(p.folder(k)): os.makedirs(p.folder(k)); made.append(p['folders.' + k] + '/')
-    for k, t in (('state', 'STATE.md'), ('ledger', 'LEDGER.md'), ('rules', 'AGENTS.md'), ('decisions', 'DECISIONS.md'), ('agents', 'AGENT_TABLE.md'), ('main', 'main_session.md'), ('pages', 'PAGES.md')):
+    for k, t in (('state', 'STATE.md'), ('jobs', 'JOBS.md'), ('rules', 'AGENTS.md'), ('decisions', 'DECISIONS.md'), ('table', 'AGENT_TABLE.md'), ('main', 'main_session.md'), ('pages', 'PAGES.md')):
         if not os.path.exists(p.file(k)): util.write(p.file(k), filled(p, util.read(os.path.join(T, t))).replace('{{now}}', util.utc())); made.append(p['files.' + k])
-    for n, t in (('README.md', 'RESTART_README.md'), ('WRITING_STYLE.md', 'WRITING_STYLE.md'), ('WHEN_TO_START_AN_AGENT.md', 'WHEN_TO_START_AN_AGENT.md')):
-        f = p.folder('restart', n)
+    for n, t in (('README.md', 'NOTES_README.md'), ('WRITING_STYLE.md', 'WRITING_STYLE.md'), ('WHEN_TO_START_AN_AGENT.md', 'WHEN_TO_START_AN_AGENT.md')):
+        f = p.folder('agents', n)
         if not os.path.exists(f): util.write(f, filled(p, util.read(os.path.join(T, t)))); made.append(p.rel(f))
     old = f"AGENTS.md was there already and has not been changed. Add a line to it: agents of this project read {p['files.rules']} first." if p['files.rules'] != 'AGENTS.md' and p['files.rules'] not in util.read(p.at('AGENTS.md')) else ''
     for k, t in (('pipeline', '[]\n'), ('entered', '{}\n')):
@@ -45,7 +45,7 @@ def main(a):
             to = p.at(p['jobs.kubernetes'][k])
             if not os.path.exists(to): os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copyfile(os.path.join(T, 'cluster', 'job.yaml' if k == 'manifest' else 'shell.yaml'), to); made.append(p['jobs.kubernetes'][k])
     w = p.at('agraph')
-    if not os.path.exists(w): util.write(w, f'#!/bin/sh\n# the shell of this project: ./agraph help\nexec python3 "{os.path.join(REPO, "agraph")}" --project "$(cd "$(dirname "$0")" && pwd)" "$@"\n'); os.chmod(w, 0o755); made.append('agraph')
+    if not os.path.exists(w): util.write(w, f'#!/bin/sh\n# agraph for this project: ./agraph help\nexec python3 "{os.path.join(REPO, "agraph")}" --project "$(cd "$(dirname "$0")" && pwd)" "$@"\n'); os.chmod(w, 0o755); made.append('agraph')
     if p['git.on'] and not nogit:
         if not os.path.exists(p.at('.gitignore')): util.write(p.at('.gitignore'), f"{p['folders.queue']}/\n__pycache__/\n.DS_Store\n"); made.append('.gitignore')
         if not os.path.isdir(p.at('.git')): util.sh(['git', 'init', '-q', '-b', 'main', root]); made.append('.git/')

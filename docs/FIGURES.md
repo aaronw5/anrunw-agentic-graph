@@ -1,5 +1,5 @@
 # Figures and tables
-Guidance to be applied with judgement. The owner's decisions in the rules of the project come first.
+Guidance to be applied with judgement. The user's decisions in the rules of the project come first.
 
 - One style for all figures of a paper, taken from the custom of its field: fonts, colours, placing of axis labels. The style lives in one file that every plotting script loads.
 - Draw at the real printed width and look at the picture at that size. Letters 7 to 9 points in print, thin lines, fonts embedded.

@@ -1,0 +1,17 @@
+# Words that people outside a project do not know in this sense, and what to write instead: pattern (regular expression) <tab> plain wording <tab> where.
+# text: in everything the user reads (lib/agraph/style.py). repository: also in the files of this repository and their names (tools/wordcheck.py, before every commit).
+# A project adds its own words in agraph.toml: style.words
+\bledgers?\b	list of jobs, list of experiments	text
+\bscouts?\b	the task in ordinary words (literature search, proposals)	text
+\bblind (reviews?|reviewers?|critics?)\b	external review, reviewer who gets only the PDF	text
+\brestart[ _-]files?\b	notes file	text
+(?<!Subagent)\bhand(s|ed|ing)?[ -]?backs?\b	ends with its final report	text
+\bheartbeats?\b	regular check	text
+\b(switch|change)-?over\b	move to the new version	text
+\bstand-ins?\b	replacement	text
+\bcritics?\b	internal reviewer	repository
+\bcrew\b	agents	repository
+\bthe shell\b(?! command)	agraph	repository
+\b(wak(e|es|en|ing)|woken?)([ -]up)?\b	notify, start again	repository
+\bguard(s|ed)?\b	check of commands, forbidden commands	repository
+\bdeadwaits?\b	waits for jobs that have ended	repository

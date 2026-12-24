@@ -1,6 +1,6 @@
-"""Are restart files and logs current and complete? Only reads. Output: queue/notes.txt.
-OLD     a restart file lags behind the work of its agent by more than checks.notes_hours (an agent that only waits has nothing new to write)
-MISSING an agent of the table has no restart file      LAYOUT a section is missing      EXTRA a restart file without a running agent
+"""Are notes files and logs current and complete? Only reads. Output: queue/notes.txt.
+OLD     a notes file lags behind the work of its agent by more than checks.notes_hours (an agent that only waits has nothing new to write)
+MISSING an agent of the table has no notes file      LAYOUT a section is missing      EXTRA a notes file without a running agent
 DRAFT   a paper is newer than its web page             GIT, COPY no commit, no backup for too long      LARGE, SECRET left out of the commits"""
 import os, re, time
 from . import handover, util
@@ -18,16 +18,16 @@ def look(p, now=None):
         elif main.get('silent') is not None and behind(f, main['silent']) > limit: out.append(f'OLD {p.rel(f)}: the main session has worked for {util.hm(behind(f, main["silent"]))} since it was written')
     for r in table:
         f = p.at(r['file']) if r['file'] else ''; who = f"({r['name']}, {r['id']})"
-        if not f: out.append(f"MISSING restart file in the table {who}"); continue
+        if not f: out.append(f"MISSING notes file in the table {who}"); continue
         if not os.path.exists(f): out.append(f"MISSING {r['file']} {who}"); continue
         d = behind(f, A.get(r['id'], {}).get('silent'))
         if d > limit: out.append(f"OLD {r['file']}: the agent has worked for {util.hm(d)} since it was written {who}")
         m = handover.missing(util.read(f))
         if m: out.append(f"LAYOUT {r['file']}: no section {', '.join(m)} {who}")
-    keep = {r['file'] for r in table} | {p['files.main'], p['files.rules'], p['files.agents']} | {f"{p['folders.restart']}/{x}" for x in KEEP}
-    d = p.folder('restart')
+    keep = {r['file'] for r in table} | {p['files.main'], p['files.rules'], p['files.table']} | {f"{p['folders.agents']}/{x}" for x in KEEP}
+    d = p.folder('agents')
     for f in sorted(x for x in (os.listdir(d) if os.path.isdir(d) else []) if x.endswith('.md')):
-        f = f"{p['folders.restart']}/{f}"
+        f = f"{p['folders.agents']}/{f}"
         if f not in keep: out.append(f"EXTRA {f}: no running agent; if it is finished, move it to {p['folders.archive']}/")
     for x in p.papers:
         a, b = (p.at(x[k]) if x.get(k) else '' for k in ('draft', 'page'))

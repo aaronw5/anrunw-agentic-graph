@@ -1,7 +1,7 @@
 """Claude Code. It writes every conversation to <home>/projects/<folder in which it was started>/<session>.jsonl and every agent it starts to <session>/subagents/agent-<id>.jsonl.
 Only new lines are read; what was found is kept in queue/facts_claude_code.json (it can be made again). Read are times, the kind of the last entry, the size of the context, who writes to whom,
 and the order given at the start; never results. Settings: [programs.claude_code] home, size.
-An agent that has ended its turn is woken by the end of a command it started in the background, or by a message (SendMessage) of the session that started it. A script cannot wake it."""
+An agent that has ended its turn is started again by the end of a command it started in the background, or by a message (SendMessage) of the session that started it. A script cannot reach it."""
 import glob, json, os, re, shutil
 from . import Base, fact
 from .jsonhooks import JsonHooks
@@ -14,10 +14,10 @@ VERSION = 2
 def letters(c): return len(c) if isinstance(c, str) else sum(len(x.get('text') or '') + letters(x.get('content') or '') for x in c or [] if isinstance(x, dict))
 
 
-def empty(): return dict(v=VERSION, at=0, born=None, order='', last='', limit=None, resets=None, handed=False, context=0, size=None, summaries=0, sent=[], to=[], tasks=[], kept={})
+def empty(): return dict(v=VERSION, at=0, born=None, order='', last='', limit=None, resets=None, final=False, context=0, size=None, summaries=0, sent=[], to=[], tasks=[], kept={})
 
 
-def entry(a, d, raw, sub, restart):
+def entry(a, d, raw, sub, folder):
     """One line of a conversation -> changes in a"""
     if d.get('timestamp') and not a['born']: a['born'] = util.seconds(d['timestamp'])
     kind = d.get('type')
@@ -43,17 +43,17 @@ def entry(a, d, raw, sub, restart):
     n = sum((m.get('usage') or {}).get(k) or 0 for k in TOKENS); a['context'] = n or a['context']
     for x in blocks:
         if x.get('type') != 'tool_use': continue
-        i = x.get('input') or {}; a['handed'] = x.get('name') == 'SubagentHandback'
+        i = x.get('input') or {}; a['final'] = x.get('name') == 'SubagentHandback'
         if x['name'] == 'SendMessage' and i.get('message'):
             a['sent'] = (a['sent'] + [dict(to=str(i.get('to', '')), time=util.seconds(d['timestamp']), text=str(i['message'])[:4000])])[-8:]
             if str(i.get('to')) not in a['to']: a['to'].append(str(i.get('to')))
-        w = [i.get('file_path', '')] if x['name'] in ('Write', 'Edit') else re.findall(rf'(?:>>?|open\(|\bf ?=)\s*[\'"]?([^\s\'"]*{re.escape(restart)}/[\w-]+\.md)', i.get('command', '')) if x['name'] == 'Bash' else []
+        w = [i.get('file_path', '')] if x['name'] in ('Write', 'Edit') else re.findall(rf'(?:>>?|open\(|\bf ?=)\s*[\'"]?([^\s\'"]*{re.escape(folder)}/[\w-]+\.md)', i.get('command', '')) if x['name'] == 'Bash' else []
         for f in w:
-            g = re.search(rf'(?:^|/)({re.escape(restart)}/[\w-]+\.md)$', f)
+            g = re.search(rf'(?:^|/)({re.escape(folder)}/[\w-]+\.md)$', f)
             if g: a['kept'][g[1]] = a['kept'].get(g[1], 0) + 1
 
 
-def advance(a, f, sub, restart):
+def advance(a, f, sub, folder):
     size = os.path.getsize(f)
     if a.get('v') != VERSION or size < a['at']: a = empty()
     if size > a['at']:
@@ -63,7 +63,7 @@ def advance(a, f, sub, restart):
             try: d = json.loads(l)
             except ValueError: continue
             if isinstance(d, dict):
-                try: entry(a, d, l.decode(errors='replace'), sub, restart)
+                try: entry(a, d, l.decode(errors='replace'), sub, folder)
                 except (KeyError, TypeError, ValueError, AttributeError): pass          # an unknown form of line says nothing, but does not stop the check
     return a
 
@@ -84,8 +84,8 @@ class Adapter(Base):
         start='Agent tool (general-purpose) with the prompt that `agraph prompt "<name>"` prints; the id stands in its result.',
         message='SendMessage to the id in the table; `agraph tell "<name>" "<text>"` for something that can wait until its next tool call or the end of its wait',
         stop='TaskStop with its id.',
-        background='Start it with the Bash tool and run_in_background, then end your turn: its end wakes you.',
-        compact='After a compaction the main session gets its restart file again by a hook; without the hook, read it yourself.')
+        background='Start it with the Bash tool and run_in_background, then end your turn: its end starts you again.',
+        compact='After a compaction the main session gets its notes file again by a hook; without the hook, read it yourself.')
 
     def __init__(self, p): super().__init__(p); self.hooks = Hooks(p, self); self.seen = None
 
@@ -103,10 +103,10 @@ class Adapter(Base):
         if ids and os.path.exists(self.session(ids[-1])): files['main'] = self.session(ids[-1])
         for i, f in files.items():
             k = i if i != 'main' else 'main:' + ids[-1]
-            try: a = store[k] = advance(store.get(k, empty()), f, i != 'main', p['folders.restart']); seen = os.path.getmtime(f)
+            try: a = store[k] = advance(store.get(k, empty()), f, i != 'main', p['folders.agents']); seen = os.path.getmtime(f)
             except OSError: continue
             m = util.load(f[:-6] + '.meta.json', {}) if i != 'main' else {}
-            out[i] = fact(name=m.get('description') or 'agent', parent=m.get('parentAgentId') or 'main', level=m.get('spawnDepth'), seen=seen, full=round(100 * a['context'] / size), **{x: a[x] for x in ('born', 'order', 'last', 'limit', 'resets', 'handed', 'summaries', 'sent', 'to', 'tasks', 'kept')})
+            out[i] = fact(name=m.get('description') or 'agent', parent=m.get('parentAgentId') or 'main', level=m.get('spawnDepth'), seen=seen, full=round(100 * a['context'] / size), **{x: a[x] for x in ('born', 'order', 'last', 'limit', 'resets', 'final', 'summaries', 'sent', 'to', 'tasks', 'kept')})
         util.save(s, store); self.seen = out; return out
 
     def agents(self): return {i: f for i, f in self.look().items() if i != 'main'}

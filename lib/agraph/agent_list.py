@@ -3,7 +3,7 @@ import time
 from . import adapters, mail
 
 
-class Crew:
+class AgentList:
     """facts: id or 'main' -> fact (adapters/__init__.py); by: id -> its adapter"""
     def __init__(self, p):
         self.p = p; self.facts, self.by = {}, {}; A = adapters.used(p)

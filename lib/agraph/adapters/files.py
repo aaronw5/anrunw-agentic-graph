@@ -1,13 +1,13 @@
 """Any program that can run a command. Nothing is watched: an agent says itself what it does ("agraph report"), and what it does not say is unknown.
-Its reports are queue/reports/<id>.json. It is woken by the end of its own "agraph wait", or by a command of the project:
+Its reports are queue/reports/<id>.json. It is started again by the end of its own "agraph wait", or by a command of the project:
     [programs.files]
     start = "myagent --folder {root} --prompt-file {prompt}"      # optional
-    wake  = "myagent --resume {id} --prompt-file {prompt}"        # optional
+    notify  = "myagent --resume {id} --prompt-file {prompt}"        # optional
 Both run detached with AGRAPH_AGENT=<id> in their environment; their output goes to queue/logs/agent_<id>.log."""
 import glob, os, re, shlex, subprocess, time
 from . import Base, environment, fact, me
 from .. import util
-STATES = dict(working='open', waiting='end', done='end', limit='limit', stopped='interrupted')          # what an agent may report -> what the shell calls it
+STATES = dict(working='open', waiting='end', done='end', limit='limit', stopped='interrupted')          # what an agent may report -> what agraph calls it
 
 
 class Adapter(Base):
@@ -19,11 +19,11 @@ class Adapter(Base):
         start='Start it with the means of its program and give it the prompt that `agraph prompt "<name>"` prints.',
         message='`agraph tell "<name>" "<text>"`; it gets the text at the end of its wait, or with its next report',
         stop='Stop it with the means of its program, then `agraph report "<name>" stopped`.',
-        background='Run the command in the foreground: it ends when there is something to do. If your program cuts long commands off, start it again; nothing is lost. If your program can run a command in the background and wakes you at its end, do that instead.',
-        compact='The shell does not see when your program shortens your conversation: when you notice it, read your restart file again. If you can see how full you are, say so: `agraph report "<your name>" working --context 45`.')
+        background='Run the command in the foreground: it ends when there is something to do. If your program cuts long commands off, start it again; nothing is lost. If your program can run a command in the background and starts you again at its end, do that instead.',
+        compact='agraph does not see when your program shortens your conversation: when you notice it, read your notes file again. If you can see how full you are, say so: `agraph report "<your name>" working --context 45`.')
 
     @property
-    def can_wake(self): return bool(self.c.get('wake'))
+    def can_notify(self): return bool(self.c.get('notify'))
     @property
     def can_start(self): return bool(self.c.get('start'))
 
@@ -33,9 +33,9 @@ class Adapter(Base):
 
     def one(self, i, table):
         r = util.load(self.file(i), {})
-        x = fact(name=r.get('name') or i, parent=r.get('parent') or 'main', born=r.get('born'), seen=r.get('time'), order=r.get('order') or '', last=STATES.get(r.get('state'), ''), handed=r.get('state') == 'done', full=r.get('context'), resets=r.get('resets'), limit=r.get('time') if r.get('state') == 'limit' else None)
+        x = fact(name=r.get('name') or i, parent=r.get('parent') or 'main', born=r.get('born'), seen=r.get('time'), order=r.get('order') or '', last=STATES.get(r.get('state'), ''), final=r.get('state') == 'done', full=r.get('context'), resets=r.get('resets'), limit=r.get('time') if r.get('state') == 'limit' else None)
         file = table.get(i)
-        if file and os.path.exists(self.p.at(file)): x['seen'] = max(x['seen'] or 0, os.path.getmtime(self.p.at(file)))          # its restart file is a sign of life too
+        if file and os.path.exists(self.p.at(file)): x['seen'] = max(x['seen'] or 0, os.path.getmtime(self.p.at(file)))          # its notes file is a sign of life too
         return x
 
     def agents(self):
@@ -63,9 +63,9 @@ class Adapter(Base):
         with open(log, 'a') as h: subprocess.Popen(['sh', '-c', c], cwd=self.p.root, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, start_new_session=True, env=environment(self.p, AGRAPH_AGENT=i))
         return self.p.rel(log)
 
-    def wake(self, i, text):
-        if not self.can_wake: return False, self.word('message')
-        self.report(i, state='working'); return True, 'started again; its output: ' + self.run('wake', i, text)
+    def notify(self, i, text):
+        if not self.can_notify: return False, self.word('message')
+        self.report(i, state='working'); return True, 'started again; its output: ' + self.run('notify', i, text)
 
     def start(self, name, prompt):
         if not self.can_start: return None, self.word('start')

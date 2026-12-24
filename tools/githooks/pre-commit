@@ -1,2 +1,4 @@
 #!/bin/sh
-exec python3 "$(git rev-parse --show-toplevel)/tools/leakcheck.py" --staged
+set -e; R="$(git rev-parse --show-toplevel)"
+python3 "$R/tools/wordcheck.py"
+exec python3 "$R/tools/leakcheck.py" --staged

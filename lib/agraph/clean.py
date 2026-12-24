@@ -26,7 +26,7 @@ def clean(p, x):
     x = PATH.sub(short, MAIL.sub('(address)', x)); k = p['jobs.kubernetes']
     for v, y in ((k['prefix'], ''), (k['namespace'], 'namespace'), (k['log_folder'], 'volume')):
         if len(v) > 2: x = re.sub(rf'(?<![\w-]){re.escape(v)}' + ('' if y == '' else r'(?![\w-])'), y, x)
-    return words(p).sub('owner', POD.sub(r'\1', x))
+    return words(p).sub('user', POD.sub(r'\1', x))
 
 
 def bad(p, t):

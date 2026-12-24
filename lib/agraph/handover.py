@@ -1,15 +1,15 @@
 """Handing over to a fresh agent. An agent whose context is above context.share per cent is asked once; it chooses the moment itself.
   asked   the check has found the agent full (queue/handover/<id>.json); the request reaches it beside a tool result (hooks), at the end of its wait, or through the operations agent
   later   the agent is in the middle of something that cannot be interrupted, and says so
-  ready   the agent has brought its restart file up to date and is at a good point; a successor can start
+  ready   the agent has brought its notes file up to date and is at a good point; a successor can start
 The request disappears when the row in the table of agents has a new id.
 Alerts, all to the operations agent; to the main session only what it alone can do (start operations, a director or a lead):
   PREPARE    asked, but the agent has not seen the request yet
-  LATE       asked more than checks.late_minutes ago, and the restart file was not touched since
+  LATE       asked more than checks.late_minutes ago, and the notes file was not touched since
   SUCCESSOR  ready: start the fresh agent
-  BACK       the agent has handed back and its row still stands          LOST  the same for more than checks.lost_minutes
+  ENDED       the agent has sent its final report and its row still stands          NO_SUCCESSOR  the same for more than checks.no_successor_minutes
   HELPER     an agent without a row is full: whoever started it lets it finish its piece and gives the rest to a fresh one
-  LEVEL      an agent stands too low below the main session (restart/README.md, "Who starts whom"); its successor starts one level up
+  LEVEL      an agent stands too low below the main session (agents/README.md, "Who starts whom"); its successor starts one level up
 Times count only while the loop runs, is not paused, and no usage limit holds (queue/clock.json)."""
 import glob, os, re, time
 from . import adapters, util
@@ -51,7 +51,7 @@ def message(p, r):
         return (f"Note of this project from agraph: the context of the main session is {r['context']} % full (this project hands over above {p['context.share']} %). What is known only from the conversation belongs into {r['file']}; "
                 f"when that file is up to date, `{p.root}/agraph handover ready main` settles this note. After that a compaction can come at any time, or a new main session goes on from the file.")
     return (f"Note of this project from agraph: your context is {r['context']} % full; agents of this project hand over to a fresh one above {p['context.share']} % (rules: {p['files.rules']}). You choose the moment: a scoring, a plan being stored or a file being changed is finished first, nothing new is begun. "
-            f"At a good point: bring {r['file']} up to date ({', '.join(SECTIONS)}), run `{p.root}/agraph handover ready \"{r['name']}\"`, stop your own waits, and hand back with the first line HANDOVER. If it has to wait: `{p.root}/agraph handover later \"{r['name']}\" \"<reason>\"`.")
+            f"At a good point: bring {r['file']} up to date ({', '.join(SECTIONS)}), run `{p.root}/agraph handover ready \"{r['name']}\"`, stop your own waits, and end with a final report whose first line is HANDOVER. If it has to wait: `{p.root}/agraph handover later \"{r['name']}\" \"<reason>\"`.")
 
 
 def find(p, name):
@@ -79,8 +79,8 @@ def prompt(p, r, a=None, successor=True):
     """The text an agent of the table is started with, the first one and every successor."""
     cmd = f'{p.root}/agraph'
     own = (f" Nobody sees what you do unless you say it: run {cmd} report \"{r['name']}\" working when you begin and after every step (add --context <per cent> if you can see how full your context is), waiting before a wait, done at the very end. It also prints the messages for you." if a and a.name == 'files' else '')
-    return (f"You are \"{r['name']}\" in the research project {p['project.name']} (folder {p.root})" + (f", successor of {r['id']}" if successor else '') + f". Read {p['folders.restart']}/README.md, {p['files.rules']} and your restart file {r['file']}, and go on from its section Next. "
-            f"The command of the project is {cmd}; {cmd} help lists what it can do. What the restart file names under Closed stays closed. Keep the restart file up to date after every step. "
+    return (f"You are \"{r['name']}\" in the research project {p['project.name']} (folder {p.root})" + (f", successor of {r['id']}" if successor else '') + f". Read {p['folders.agents']}/README.md, {p['files.rules']} and your notes file {r['file']}, and go on from its section Next. "
+            f"The command of the project is {cmd}; {cmd} help lists what it can do. What the notes file names under Closed stays closed. Keep the notes file up to date after every step. "
             f"Your report, at the end or when you hand over: what failed first, then what was found, with the files.{own}")
 
 
@@ -93,15 +93,15 @@ def alerts(p, D, now):
         n = f"{r['name']} {i if i != 'main' else ''}".strip(); x = full.get(i, D['main'] if i == 'main' else {}); fresh = os.path.exists(p.at(r['file'])) and os.path.getmtime(p.at(r['file'])) > r['asked']; waited = t - r.get('clock', t); ops = i in rows and p.kind(rows[i]) == 'operations'
         if r['state'] == 'ready':
             if i in rows: out['SUCCESSOR ' + i] = (f"SUCCESSOR {n} is ready to hand over: {begin(rows[i])}", who(rows[i]))
-        elif x.get('state') == 'ENDED': pass          # BACK says it
+        elif x.get('state') == 'ENDED': pass          # ENDED says it
         elif r['state'] == 'asked' and waited > late and not fresh: out['LATE ' + i] = (f"LATE {n} was asked {util.hm(waited)} ago to hand over and has not touched {r['file']}", 'main' if i == 'main' or ops else 'ops')
         elif r['state'] == 'asked' and not r.get('told'): out['PREPARE ' + i] = (f"PREPARE {n} is {r['context']} % full and has not seen the request yet (it waits or works without tools): " + ('bring ' + r['file'] + ' up to date' if i == 'main' else f"replace it if {r['file']} is current, else send it the request (agraph handover show)"), 'main' if i == 'main' or ops else 'ops')
     gone = util.load(p.q('back.json'), {}); gone = {x['id']: gone.get(x['id'], t) for x in D['agents'] if x['state'] == 'ENDED' and x.get('name')}; util.save(p.q('back.json'), gone)
     for i, since in gone.items():
         r = rows.get(i)
         if not r: continue
-        lost = t - since > p['checks.lost_minutes'] * 60; end = f"start the successor ({begin(r)}), or take the row out if the task is finished: agraph agent remove \"{r['name']}\""
-        out[('LOST ' if lost else 'BACK ') + i] = ((f"LOST {r['name']} {i} has handed back {util.hm(t - since)} ago and nobody has followed it: " if lost else f"BACK {r['name']} {i} has handed back: ") + end, who(r))
+        lost = t - since > p['checks.no_successor_minutes'] * 60; end = f"start the successor ({begin(r)}), or take the row out if the task is finished: agraph agent remove \"{r['name']}\""
+        out[('NO_SUCCESSOR ' if lost else 'ENDED ') + i] = ((f"NO_SUCCESSOR {r['name']} {i} has sent its final report {util.hm(t - since)} ago and nobody has followed it: " if lost else f"ENDED {r['name']} {i} has sent its final report: ") + end, who(r))
     from .agents import low
     for x in D['agents']:
         if x.get('name'):

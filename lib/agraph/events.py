@@ -1,11 +1,11 @@
 """What is done at an event of an agent program. A program with hooks calls this at the event itself; without hooks the loop or a command does the same (docs/AUTOMATION.md has the table).
 Every kind does nothing in sessions that do not belong to this project, and an error in here never disturbs a session."""
 import json, os, re, subprocess, sys, time
-from . import adapters, agents, guard, handover, mail, style, util
+from . import adapters, agents, commands, handover, mail, style, util
 from .config import REPO
 
 
-def spawn_text(p): return (f"Rule of this project on starting agents ({p['folders.restart']}/WHEN_TO_START_AN_AGENT.md): not for something that a few commands of your own settle, that a hook or the loop could do, or that an agent in {p['files.agents']} already works on (write to it instead). "
+def spawn_text(p): return (f"Rule of this project on starting agents ({p['folders.agents']}/WHEN_TO_START_AN_AGENT.md): not for something that a few commands of your own settle, that a hook or the loop could do, or that an agent in {p['files.table']} already works on (write to it instead). "
     "Good reasons: long reading of which only the conclusion is needed, independent work beside yours, eyes that do not know your view. The order names the goal, what is known, the files, what counts as finished and what stays closed. Operations, directors and leads are started by the main session only.")
 
 
@@ -43,16 +43,16 @@ def handle(p, a, kind, e):
         if e.get('source') == 'startup' and not is_main: return None
         if is_main: return 'note', reload_text(p, e.get('source') or 'start')
         r = next((r for r in p.table() if r['id'] == i), None)
-        return ('note', f"Note of this project from agraph: your conversation has been shortened. Your restart file is {r['file']}; what it says is newer than the summary.") if r and e.get('source') == 'compact' else None
+        return ('note', f"Note of this project from agraph: your conversation has been shortened. Your notes file is {r['file']}; what it says is newer than the summary.") if r and e.get('source') == 'compact' else None
     if kind == 'tool' and i: t = '\n\n'.join(x for x in (mail.take(p, i), request(p, i)) if x); return ('note', t[:9500]) if t else None
     if kind == 'written' and e.get('file'): t = style.note(p, os.path.join(e.get('cwd') or p.root, e['file'])); return ('note', t[:4000]) if t else None
     if kind == 'prompt' and is_main:
-        S = [x for x in agents.waking(p, util.load(p.q('agents.json'), {'agents': []})) if x['state'] in ('LIMIT', 'STOPPED')]; S = [x for x in S if not adapters.of(p, x['id']).can_wake]
-        return ('note', f'{len(S)} agents of the project {p["project.name"]} are stopped by a usage limit or an interruption, and only the main session can wake them, in this order ({a.word("message")}):\n' + '\n'.join(f"{x['id']} {x['name']}: {x['text']}" for x in S)) if S else None
+        S = [x for x in agents.to_notify(p, util.load(p.q('agents.json'), {'agents': []})) if x['state'] in ('LIMIT', 'STOPPED')]; S = [x for x in S if not adapters.of(p, x['id']).can_notify]
+        return ('note', f'{len(S)} agents of the project {p["project.name"]} are stopped by a usage limit or an interruption, and only the main session can notify them, in this order ({a.word("message")}):\n' + '\n'.join(f"{x['id']} {x['name']}: {x['text']}" for x in S)) if S else None
     if kind == 'spawn': return 'note', spawn_text(p)
     if kind == 'command':
-        why = guard.reason(p, e.get('command') or '', e.get('cwd'))
-        if why: util.append(p.q('guard.log'), json.dumps(dict(time=util.utc(), agent=i, refused=why, command=e['command'][:400])) + '\n'); return 'refuse', f"Refused by a rule of this project ({p['files.rules']}): {why}. Do not try it another way. Leave it as it is, or ask the main session, which asks the user."
+        why = commands.reason(p, e.get('command') or '', e.get('cwd'))
+        if why: util.append(p.q('forbidden.log'), json.dumps(dict(time=util.utc(), agent=i, refused=why, command=e['command'][:400])) + '\n'); return 'refuse', f"Refused by a rule of this project ({p['files.rules']}): {why}. Do not try it another way. Leave it as it is, or ask the main session, which asks the user."
     if kind in ('started', 'stopped', 'limit'): changed(p, e, kind)
     if kind == 'started' and not (a.reads and p['files.rules'] == 'AGENTS.md'): return 'note', util.read(p.file('rules'))[:9500]          # an agent gets the rules at its start
     return None

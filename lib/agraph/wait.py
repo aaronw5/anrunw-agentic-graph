@@ -6,10 +6,10 @@
   agraph wait files <path> ... --agent "<your name>"      all these files exist
   --any with jobs or files: it ends as soon as one of them has ended or is there
   agraph wait message --agent "<your name>"               somebody writes to you
-Every wait also ends when this agent gets a message or is asked to hand over, and (ops, main) when the loop has stopped. Start it again after every wake-up.
-How to use it: a program that wakes an agent at the end of a background command: start it in the background and end the turn. Any other program: run it in the foreground;
+Every wait also ends when this agent gets a message or is asked to hand over, and (ops, main) when the loop has stopped. Start it again each time it has ended.
+How to use it: a program that starts an agent again at the end of a background command: start it in the background and end the turn. Any other program: run it in the foreground;
   if the program cuts long commands off, add --minutes <less than that>: it ends in time with "Nothing yet", and you start it again.
-  With --then-wake the command returns at once, the loop does the waiting and wakes the agent at its end (only where "agraph programs" says that a script can wake it)."""
+  With --then-notify the command returns at once, the loop does the waiting and notifies the agent at its end (only where "agraph programs" says that a script can reach it)."""
 import glob, os, re, time
 from . import adapters, handover, mail, util, web
 from .config import NAME
@@ -17,11 +17,11 @@ from .jobqueue import items
 KINDS = ('ops', 'main', 'page', 'jobs', 'files', 'message')
 
 
-def main(p, what, names, agent, minutes=None, then_wake=False, one=False):
+def main(p, what, names, agent, minutes=None, then_notify=False, one=False):
     row = p.named(agent) if agent else p.ops() if what == 'ops' else None
-    if agent and not row and not (what == 'main' or agent in ('main', p['files.main'])): return 1, f'no agent "{agent}" in {p["files.agents"]}'
+    if agent and not row and not (what == 'main' or agent in ('main', p['files.main'])): return 1, f'no agent "{agent}" in {p["files.table"]}'
     if what in ('jobs', 'files') and not names: return 1, __doc__
-    if any(re.search(r'\s', x) for x in names): return 1, 'one argument holds several names (a variable the shell has not split?): ' + repr(next(x for x in names if re.search(r'\s', x)))
+    if any(re.search(r'\s', x) for x in names): return 1, 'one argument holds several names (a variable your command line has not split?): ' + repr(next(x for x in names if re.search(r'\s', x)))
     if what == 'jobs':
         known = set(util.load(p.q('state.json'), {})) | {x['name'] for x in items(p)[0]}; lack = [x for x in names if x not in known]
         if lack: return 1, 'neither in the queue nor in its record: ' + ', '.join(lack) + '. Is the name right? (agraph queue)'
@@ -29,9 +29,9 @@ def main(p, what, names, agent, minutes=None, then_wake=False, one=False):
     i = 'main' if what == 'main' or agent in ('main', p['files.main']) else row['id'] if row else None; now = time.time(); r = handover.requests(p).get(i) if i else None
     d = dict(pid=os.getpid(), since=now, id=i, agent=row['file'] if row else p['files.main'] if i == 'main' else None, what=what, names=names, jobs=names if what == 'jobs' else [], lines=len(lines(p, what)), paused=p.paused(), asked=(r or {}).get('asked'), minutes=minutes, one=one)
     if what in ('jobs', 'files'): print('waits for ' + ('one of: ' if one else 'all of: ') + ', '.join(now_(p, what, x) for x in names), flush=True)
-    if then_wake:
-        if not i or not adapters.target(p, i)[0].can_wake: return 1, '--then-wake needs --agent, and a program that a script can wake (agraph programs)'
-        util.save(p.q('later', i + '.json'), dict(d, pid=None)); return 0, 'The loop waits for you and wakes you when it is over. End your turn now.'
+    if then_notify:
+        if not i or not adapters.target(p, i)[0].can_notify: return 1, '--then-notify needs --agent, and a program that a script can reach (agraph programs)'
+        util.save(p.q('later', i + '.json'), dict(d, pid=None)); return 0, 'The loop waits for you and notifies you when it is over. End your turn now.'
     me = p.q('waits', (what if what in ('ops', 'main', 'page') else str(os.getpid())) + '.json'); beat = 0
     while True:
         if not os.path.exists(p.at(NAME)): return 1, 'the project folder is gone'
@@ -40,7 +40,7 @@ def main(p, what, names, agent, minutes=None, then_wake=False, one=False):
         if t: break
         if minutes is not None and time.time() - now > minutes * 60: return 0, 'Nothing yet. Start the same command again.'
         time.sleep(p['checks.wait_seconds'])
-    while i and minutes is None and float(util.read(p.q('LIMIT')).strip() or 0) > time.time(): time.sleep(20)          # during a usage limit a wake-up would be lost
+    while i and minutes is None and float(util.read(p.q('LIMIT')).strip() or 0) > time.time(): time.sleep(20)          # during a usage limit a message would be lost
     return 0, t
 
 
@@ -87,19 +87,19 @@ def later(p): return {os.path.basename(f)[:-5]: util.load(f, None) for f in glob
 
 
 def serve(p, D, say):
-    """Called by the loop at every turn: agents whose program a script can wake, and who are not at work, get what has come for them: the end of their wait, messages, the request to hand over."""
-    W = later(p); f = p.q('woken.json'); woken = util.load(f, {}); state = {x['id']: x['state'] for x in D['agents']}; state['main'] = D['main']['state']
+    """Called by the loop at every turn: agents whose program a script can reach, and who are not at work, get what has come for them: the end of their wait, messages, the request to hand over."""
+    W = later(p); f = p.q('notified.json'); notified = util.load(f, {}); state = {x['id']: x['state'] for x in D['agents']}; state['main'] = D['main']['state']
     for i in set(W) | {i for i in state if mail.waiting(p, i)} | set(handover.requests(p)):
         a, to = adapters.target(p, i)
-        if not a.can_wake or not to or state.get(i) in (None, 'WORKS', 'LIMIT', 'ENDED', 'STOPPED') or time.time() - woken.get(i, 0) < 120: continue
+        if not a.can_notify or not to or state.get(i) in (None, 'WORKS', 'LIMIT', 'ENDED', 'STOPPED') or time.time() - notified.get(i, 0) < 120: continue
         d = W.get(i); r = handover.requests(p).get(i); m = mail.waiting(p, i); t = [mail.text(p, m)] if m else []
         if r and r['state'] == 'asked' and not r.get('told'): t.append(handover.message(p, r))
         if d and (due(p, d) or t): t.append(due(p, d) or 'Your wait has been ended by this message; start it again if you still need it.')
         t = '\n\n'.join(x for x in t if x)
         if not t: continue
-        ok, how = a.wake(to, t); say(f"{'woke' if ok else 'could not wake'} {i}: {how}"); woken[i] = time.time()
+        ok, how = a.notify(to, t); say(f"{'notified' if ok else 'could not notify'} {i}: {how}"); notified[i] = time.time()
         if not ok: continue
         mail.read(p, i, m)
         if d: os.replace(p.q('later', i + '.json'), p.q('later_last.json'))
         if r and not r.get('told'): r['told'] = time.time(); util.save(handover.file(p, i), r)
-    util.save(f, woken)
+    util.save(f, notified)

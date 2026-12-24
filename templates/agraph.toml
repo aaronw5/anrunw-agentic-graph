@@ -1,4 +1,4 @@
-# Settings of this project. Everything that is not here has its default from lib/agraph/defaults.toml of the shell; only what differs is written down.
+# Settings of this project. Everything that is not here has its default from lib/agraph/defaults.toml of agraph; only what differs is written down.
 [project]
 name = {{name}}
 

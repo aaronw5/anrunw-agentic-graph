@@ -1,6 +1,6 @@
 """What would otherwise depend on somebody remembering it. Output: queue/steps.txt.
-READY  a next step of restart/pipeline.json can start: all files it needs exist and its "done" file does not. Said until that file exists.
-       {"step": "FIT-2", "needs": ["experiments/results/fit1/SUMMARY.md"], "done": "restart/done/FIT-2", "say": "who does what"}
+READY  a next step of agents/pipeline.json can start: all files it needs exist and its "done" file does not. Said until that file exists.
+       {"step": "FIT-2", "needs": ["experiments/results/fit1/SUMMARY.md"], "done": "agents/done/FIT-2", "say": "who does what"}
        Steps are added when an experiment or a round is planned, not when it is finished. Names may contain * .
 RECORD a scored result is not entered in STATE.md, or has changed since. One mark (checksum) per file: entering one result says nothing about another.
        After it is written into STATE.md, failures included:  agraph entered <file> ..."""

@@ -4,9 +4,9 @@ The program says that the form of these files may change; what cannot be read an
                   The file of an agent started by another one begins with a copy of its parent's history: lines before subagent_history_start_ordinal are left out.
   State           task_started, task_complete (with error.codex_error_info "usage_limit_exceeded" for a limit), turn_aborted.
   Context         token_count: info.last_token_usage.total_tokens; the conversation is shortened at 90 % of the whole window, and model_context_window in the file is 95 % of it.
-  Waking          a thread that no process has open: codex exec resume; an open one: codex queue (it starts a turn when the thread is idle). Agents started by an agent inside a thread
+  Notifying          a thread that no process has open: codex exec resume; an open one: codex queue (it starts a turn when the thread is idle). Agents started by an agent inside a thread
                   (its own subagents) take no message from outside: write to the thread that started them.
-  Background      the end of a background command wakes nobody: use "agraph wait ... --then-wake".
+  Background      the end of a background command starts nobody again: use "agraph wait ... --then-notify".
   Hooks           <folder>/.codex/hooks.json; the user has to approve them once in the program with /hooks, until then they are skipped.
 Settings: [programs.codex] home, command, options."""
 import fcntl, glob, json, os, re, shutil, subprocess, time
@@ -19,7 +19,7 @@ UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'; VERSION 
 def empty(): return dict(v=VERSION, at=0, n=0, id=None, parent=None, skip=0, name='agent', born=None, order='', last='', limit=None, snapshot=None, tokens=None, window=None, summaries=0, kept={}, level=None)
 
 
-def entry(a, d, n, restart):
+def entry(a, d, n, folder):
     """Line number n of a file -> changes in a"""
     kind, x = d.get('type'), d.get('payload') or {}
     if kind == 'session_meta' and not a['id']:
@@ -28,7 +28,7 @@ def entry(a, d, n, restart):
     if d.get('ordinal', n) < a['skip']: return
     if kind == 'compacted': a['summaries'] += 1; return
     if kind == 'response_item' and x.get('type') != 'message':
-        for f in re.findall(rf'(?:\*\*\* (?:Update|Add) File: |>>? ?)[^\s\\"]*?({re.escape(restart)}/[\w-]+\.md)', json.dumps(x)): a['kept'][f] = a['kept'].get(f, 0) + 1
+        for f in re.findall(rf'(?:\*\*\* (?:Update|Add) File: |>>? ?)[^\s\\"]*?({re.escape(folder)}/[\w-]+\.md)', json.dumps(x)): a['kept'][f] = a['kept'].get(f, 0) + 1
     if kind != 'event_msg': return
     t = x.get('type')
     if t == 'user_message' and not a['order']: a['order'] = re.sub(r'\s+', ' ', x.get('message') or '')[:1500]
@@ -43,7 +43,7 @@ def entry(a, d, n, restart):
         if r.get('limit_id') in (None, 'codex') and q.get('resets_at'): a['snapshot'] = [util.seconds(d['timestamp']), q['resets_at']]
 
 
-def advance(a, f, restart):
+def advance(a, f, folder):
     size = os.path.getsize(f)
     if a.get('v') != VERSION or size < a['at']: a = empty()
     if size > a['at']:
@@ -51,7 +51,7 @@ def advance(a, f, restart):
         end = block.rfind(b'\n') + 1; a['at'] += end
         for l in block[:end].splitlines():
             n = a['n']; a['n'] += 1
-            try: entry(a, json.loads(l), n, restart)
+            try: entry(a, json.loads(l), n, folder)
             except (ValueError, KeyError, TypeError, AttributeError): pass          # an unknown form of line says nothing
     return a
 
@@ -63,13 +63,13 @@ class Hooks(JsonHooks):
 
 
 class Adapter(Base):
-    name = 'codex'; title = 'Codex CLI'; ids = UUID; can_wake = can_start = True; knows = ('context', 'parents', 'limit'); env = ('CODEX_THREAD_ID',); reads = True
+    name = 'codex'; title = 'Codex CLI'; ids = UUID; can_notify = can_start = True; knows = ('context', 'parents', 'limit'); env = ('CODEX_THREAD_ID',); reads = True
     words = dict(
         start='`agraph launch "<name>"` starts it as a thread of its own (codex exec) and enters its id. A helper for a short piece of work can be started inside your thread; it ends with your turn.',
         message='`agraph tell "<name>" "<text>" --from "<your name>"`',
         stop='Codex has no command for it: `agraph tell` asks it to stop; a process that runs is ended by the user.',
-        background='Add --then-wake to it and end your turn: the loop waits and wakes you with a message. A command you leave running in the background wakes nobody.',
-        compact='With the hooks the main session gets its restart file again after a compaction; without them run `agraph reload` or read the file yourself.')
+        background='Add --then-notify to it and end your turn: the loop waits and notifies you with a message. A command you leave running in the background starts nobody again.',
+        compact='With the hooks the main session gets its notes file again after a compaction; without them run `agraph reload` or read the file yourself.')
 
     def __init__(self, p): super().__init__(p); self.hooks = Hooks(p, self); self.seen = None
 
@@ -78,7 +78,7 @@ class Adapter(Base):
     def files(self): return {m[1]: f for f in glob.glob(glob.escape(self.home) + '/sessions/*/*/*/rollout-*.jsonl') for m in [re.search(rf'-({UUID})(?:_{UUID})?\.jsonl$', f)] if m}
 
     def look(self):
-        """Threads of this project: the main session, the rows of the table, those the shell has started, and everything these have started"""
+        """Threads of this project: the main session, the rows of the table, those agraph has started, and everything these have started"""
         if self.seen is not None: return self.seen
         p = self.p; s = p.q('facts_codex.json'); store = util.load(s, {}); own = util.load(p.q('codex_threads.json'), {}); ids = p.main_ids(self.name); rows = {r['id'] for r in p.table() if re.fullmatch(UUID, r['id'])}; out = {}
         F = self.files() if ids or own or rows else {}; want = (set(own) | set(ids[-1:]) | rows) & set(F); g = p.q('codex_parents.json'); parents = util.load(g, {}) if F else {}
@@ -92,7 +92,7 @@ class Adapter(Base):
             new = {i for i, q in parents.items() if q in want and i in F} - want; want |= new
             if not new: break
         for i in want:
-            try: store[i] = advance(store.get(i, {}), F[i], p['folders.restart'])
+            try: store[i] = advance(store.get(i, {}), F[i], p['folders.agents'])
             except OSError: continue
         snap = max((a['snapshot'] for a in store.values() if a.get('snapshot')), default=None)
         for i in want & set(store):
@@ -122,7 +122,7 @@ class Adapter(Base):
         with open(log, 'a') as h: k = subprocess.Popen([self.c['command'], 'exec', '-C', self.p.session_folder(), *map(str, self.c['options']), *more], cwd=self.p.session_folder(), stdin=subprocess.PIPE, stdout=h, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=environment(self.p))
         k.stdin.write(text); k.stdin.close(); return k
 
-    def wake(self, i, text):
+    def notify(self, i, text):
         if self.open(i):
             rc, _, o = util.sh([self.c['command'], 'queue', '--thread', i, '--message', text], 60); return rc == 0, 'message queued; its thread takes it when it is idle' if rc == 0 else o.strip()[-200:]
         if (util.load(self.p.q('facts_codex.json'), {}).get(i) or {}).get('level'): return False, 'this agent lives inside the thread that started it: write to that one'

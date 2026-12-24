@@ -1,4 +1,4 @@
-"""agraph check: is everything there that the shell needs? Says what is missing and how to get it; changes nothing."""
+"""agraph check: is everything there that agraph needs? Says what is missing and how to get it; changes nothing."""
 import json, os, shutil
 from . import adapters, handover, jobs, util
 from .config import NAME, REPO
@@ -7,11 +7,11 @@ from .config import NAME, REPO
 def main(p):
     bad, note = [], []; need = lambda ok, text: ok or bad.append(text)
     for k in p.unknown: bad.append(f'{NAME}: unknown setting {k} (all settings: lib/agraph/defaults.toml)')
-    for k in ('restart', 'done', 'archive', 'notes', 'plans', 'results', 'queue', 'pages'): need(os.path.isdir(p.folder(k)), f"folder {p['folders.' + k]} is missing: agraph init {p.root}")
-    for k in ('state', 'ledger', 'rules', 'decisions', 'agents', 'main', 'pipeline'): need(os.path.exists(p.file(k)), f"file {p['files.' + k]} is missing: agraph init {p.root}")
+    for k in ('agents', 'done', 'archive', 'notes', 'plans', 'results', 'queue', 'pages'): need(os.path.isdir(p.folder(k)), f"folder {p['folders.' + k]} is missing: agraph init {p.root}")
+    for k in ('state', 'jobs', 'rules', 'decisions', 'table', 'main', 'pipeline'): need(os.path.exists(p.file(k)), f"file {p['files.' + k]} is missing: agraph init {p.root}")
     try: json.loads(util.read(p.file('pipeline'), '[]') or '[]')
     except ValueError as e: bad.append(f"{p['files.pipeline']}: {e}")
-    for r in p.table(): need(r['file'] and os.path.exists(p.at(r['file'])), f"{r['name']}: restart file {r['file'] or '(none in the table)'} is missing")
+    for r in p.table(): need(r['file'] and os.path.exists(p.at(r['file'])), f"{r['name']}: notes file {r['file'] or '(none in the table)'} is missing")
     m = handover.missing(util.read(p.file('main')))
     if os.path.exists(p.file('main')) and m: bad.append(f"{p['files.main']}: no section {', '.join(m)}")
     if not p.papers: note.append(f'{NAME} names no paper; agents stand under "Other agents"')

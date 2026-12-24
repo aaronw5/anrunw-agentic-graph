@@ -1,4 +1,4 @@
-# Restart files
+# Notes files
 One per agent, rewritten in place. Somebody without any other knowledge must be able to go on from it. Under the title stands one line, then five sections with exactly these headings:
 
 `Now: <one short plain sentence>` what you are doing at the moment; the user reads it on the page of the agents
@@ -10,7 +10,7 @@ One per agent, rewritten in place. Somebody without any other knowledge must be 
 
 No limit to the length: everything the next steps need stays, what is finished goes to {{folders.archive}}/. Bring the file up to date after every step and before every wait: a usage limit can stop you without warning. The loop checks age and layout.
 
-**Your program.** What the shell sees of it by itself, and how agents are started, written to and stopped there: `./agraph programs`. If it sees nothing, say what you do: `./agraph report "<your name>" working`, `waiting` or `done`.
+**Your program.** What agraph sees of it by itself, and how agents are started, written to and stopped there: `./agraph programs`. If it sees nothing, say what you do: `./agraph report "<your name>" working`, `waiting` or `done`.
 
 **Reading.** Long files fill your context faster than anything else. `./agraph show <file>` prints the headings with their sizes, `./agraph show <file> <word>` only that section.
 
@@ -19,10 +19,10 @@ No limit to the length: everything the next steps need stays, what is finished g
 **Jobs** go into {{folders.queue}}/<priority>_<agent>.txt, priority 1 first, one per line:
 `job fit-a cpu=2 mem=4 : python3 code/fit.py --seed 1`; a line `# after fit-a` before the next job makes it wait for fit-a. They are submitted without any agent. Long scripts print their progress; results go to files, not only to the log.
 
-**Messages.** `./agraph tell "<name>" "<text>" --from "<your name>"`; yours: `./agraph inbox "<your name>"`. Names and ids stand in {{files.agents}}; ids change.
+**Messages.** `./agraph tell "<name>" "<text>" --from "<your name>"`; yours: `./agraph inbox "<your name>"`. Names and ids stand in {{files.table}}; ids change.
 
 **Handing over.** Above {{share}} % of the context a request appears beside a tool result, ends your wait or comes with your report. You choose the moment: a scoring, a plan being stored or a file being changed is finished first; nothing new is begun. Then:
-1. bring this file up to date; 2. `./agraph handover ready "<your name>"`; 3. stop your own waits; 4. hand back, first line HANDOVER, then what the others have to know.
-Jobs and queue lines go on. If it has to wait: `./agraph handover later "<your name>" "<reason>"`. You do not start your successor yourself. If you are woken after you have handed back: change nothing, answer the sender with the id that now stands in your row, and end the turn.
+1. bring this file up to date; 2. `./agraph handover ready "<your name>"`; 3. stop your own waits; 4. end with a final report: first line HANDOVER, then what the others have to know.
+Jobs and queue lines go on. If it has to wait: `./agraph handover later "<your name>" "<reason>"`. You do not start your successor yourself. If a message reaches you after your final report: change nothing, answer the sender with the id that now stands in your row, and end the turn.
 
-**After a usage limit or an interruption** you are woken with a message. Your waits are gone or have ended: read your file, look with `./agraph queue` at what has ended meanwhile, start the wait again, go on.
+**After a usage limit or an interruption** you get a message. Your waits are gone or have ended: read your file, look with `./agraph queue` at what has ended meanwhile, start the wait again, go on.

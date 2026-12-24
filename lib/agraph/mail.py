@@ -1,6 +1,6 @@
 """Messages between agents of any program: queue/mail/<id>/<time>.json until they are read, then queue/mail/<id>/read/.
 An agent gets its messages at the end of its "agraph wait", beside its next tool result (where its program has hooks), with "agraph report" and with "agraph inbox".
-If a script can wake its program, the loop wakes it with the message as soon as it is not at work."""
+If a script can reach its program, the loop notifies it with the message as soon as it is not at work."""
 import glob, json, os, time
 from . import adapters, util
 
@@ -23,7 +23,7 @@ def tell(p, to, text, sender):
     m = {'to': to, 'from': sender, 'time': time.time(), 'text': text}; util.append(p.q('messages.jsonl'), json.dumps(m) + '\n'); util.save(os.path.join(folder(p, to), f"{time.time_ns()}.json"), m)
     if any(w.get('id') == to for w in waits(p) if w['pid'] != 'loop'): return 'delivered: it ends the wait of the agent'
     a, _ = adapters.target(p, to)
-    if a.can_wake: return 'in its mailbox: the loop wakes it with the message at its next turn, unless it is at work; then it comes when that turn has ended'
+    if a.can_notify: return 'in its mailbox: the loop notifies it with the message at its next turn, unless it is at work; then it comes when that turn has ended'
     return 'in its mailbox: it reads it at the end of its next wait, with its next agraph report or inbox' + (', or beside its next tool result' if a.hooks else '')
 
 

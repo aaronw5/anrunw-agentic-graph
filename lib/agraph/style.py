@@ -11,17 +11,23 @@ TITLE = [(r'\?', 'is a question'), (r':\s', 'has a second half after a colon'), 
 FIELDS = ('title', 'question', 'why', 'experiment', 'result', 'conclusion')          # of a study description, docs/EXPERIMENTS.md
 
 
+def plain(where='text'):
+    """[(pattern, plain wording)] of plain_words.tsv; 'repository' has all lines"""
+    L = [l.split('\t') for l in util.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plain_words.tsv')).splitlines() if l.strip() and l[0] != '#']; return [(r, say) for r, say, w in L if where == 'repository' or w == 'text']
+
+
 def title(t): return [f'title "{t}" {why}' for r, why in TITLE if re.search(r, t)][:2]
 
 
 def text(p, t):
     P = [(WORDS, 'word')] + ([(r'\b(' + '|'.join(p['style.words']) + r')\b', 'word')] if p['style.words'] else [])
-    return [f'{why}: "...{t[max(0, m.start() - 25):m.end() + 25].strip()}..."'.replace('\n', ' ') for r, why in P + PATTERNS for m in re.finditer(r, t, re.I if why == 'word' else 0)]
+    S = [(r, f'not a word readers know in this sense; {say}') for r, say in plain()]; mild = {why for _, why in P + S}
+    return [f'{why}: "...{t[max(0, m.start() - 25):m.end() + 25].strip()}..."'.replace('\n', ' ') for r, why in P + S + PATTERNS for m in re.finditer(r, t, re.I if why in mild else 0)]
 
 
 def check(p, f):
     t = util.read(f); out = []
-    if f == p.file('agents'):
+    if f == p.file('table'):
         for r in p.table(): out += [f"{r['name']}: {x}" for x in text(p, r['plain'])]
     elif f.endswith('.study.md'):
         for l in t.split('\n'):
@@ -41,8 +47,8 @@ def check(p, f):
 
 
 def files(p):
-    drawn = {p.folder('pages', n, 'index.html') for n in ('agents', 'experiments')}          # made by the shell from texts that are checked themselves
-    return [f for f in dict.fromkeys([p.file('agents')] + [f for x in p['style.files'] for f in sorted(glob.glob(p.at(x), recursive=True))]) if os.path.isfile(f) and f not in drawn and '/' + p['folders.archive'] + '/' not in f]
+    drawn = {p.folder('pages', n, 'index.html') for n in ('agents', 'experiments')}          # made by agraph from texts that are checked themselves
+    return [f for f in dict.fromkeys([p.file('table')] + [f for x in p['style.files'] for f in sorted(glob.glob(p.at(x), recursive=True))]) if os.path.isfile(f) and f not in drawn and '/' + p['folders.archive'] + '/' not in f]
 
 
 def note(p, f):

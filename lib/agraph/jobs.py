@@ -36,7 +36,7 @@ def run(p, n, cmd):
 
 # ---- cluster
 def incomplete(p):
-    """Without these three the shell could not tell the jobs of this project from those of other people, so it says nothing to the cluster."""
+    """Without these three agraph could not tell the jobs of this project from those of other people, so it says nothing to the cluster."""
     k = p['jobs.kubernetes']; return [f'jobs.kubernetes.{x}' for x, ok in (('namespace', k['namespace']), ('prefix', k['prefix']), ('label', re.fullmatch(r'[\w./-]+=[\w.-]+', k['label']))) if not ok]
 
 
@@ -49,7 +49,7 @@ def refusal(p):
 def forbidden(p, *a):
     """'' if this command may be sent to the cluster, else why nothing is sent. kube() asks it, and gitsave.py, which sends a file."""
     if p['jobs.kind'] != 'kubernetes' and not p['jobs.kubernetes.helper'] or incomplete(p): return 'nothing was sent to the cluster; agraph.toml lacks ' + (', '.join(incomplete(p)) or 'jobs.kind = "kubernetes"')
-    if a[0] not in ('get', 'create', 'exec', 'top', 'logs'): return f'the shell never sends "{a[0]}" to a cluster'
+    if a[0] not in ('get', 'create', 'exec', 'top', 'logs'): return f'agraph never sends "{a[0]}" to a cluster'
     return foreign(p, a, lambda *b: send(p, *b)) if a[0] in ('exec', 'top', 'logs') else ''
 
 

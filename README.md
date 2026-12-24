@@ -17,11 +17,15 @@ Missing or not working:
 |---|---|
 | Loop, queue, alerts, handover, commits, copies, page of the agents | an invented project with small jobs on one machine |
 | Claude Code | invented conversations in the form Claude Code writes. The hooks were called with invented events, never by a running session |
-| Codex CLI | invented conversations and a stand-in for its command, written from the documentation and source of version 0.154.0 |
+| Codex CLI | invented conversations and a replacement for its command, written from the documentation and source of version 0.154.0 |
 | Any other program | tests in which commands play the agent that reports itself |
-| Kubernetes | a stand-in for `kubectl` |
+| Kubernetes | a replacement for `kubectl` |
 
 **Kubernetes:** use nothing older than commit 61c9457. Before it, a project without a label for its jobs ran read-only commands in pods that were not its own.
+
+**Tests:** on 24 December 2026 all 84 ran to the end on macOS in 7 minutes: 83 passed, and one is marked as an expected failure (the page of experiments). In the first whole run on the same day four others had failed; the faults were in the tests and are repaired.
+
+**Never tried:** hooks in a running Claude Code session, anything with the real Codex, and jobs on a real Kubernetes cluster with the present version.
 
 ## Install
 You need Python 3.11 or newer and git. There are no other packages. It has been run on macOS only; Linux should work and has not been tried.
@@ -60,7 +64,7 @@ After that, `./agraph role main` says what the main session does, and `./agraph 
 ```
 python3 -m unittest discover -s tests
 ```
-They take several minutes and use stand-ins for `kubectl`, `codex` and `claude`.
+They take several minutes and use replacements for `kubectl`, `codex` and `claude`; if one of the real programs would be reached, they do not start.
 
 ## More
 - [Automation](docs/AUTOMATION.md): what runs by itself, with and without hooks

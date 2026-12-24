@@ -1,5 +1,5 @@
 """Hooks of programs that keep them in a JSON settings file and give a hook its event as JSON on the standard input.
-A hook only calls the shell sooner: everything it does is a command of agraph and is also done by the loop, by the clock (docs/AUTOMATION.md).
+A hook only calls agraph sooner: everything it does is a command of agraph and is also done by the loop, by the clock (docs/AUTOMATION.md).
 Kinds of events, the same for every program (events.py says what is done):
     session    a session begins, is opened again, or its conversation has been shortened ("source" says which)
     tool       an agent has just used a tool                      written     an agent has written a file
