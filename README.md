@@ -67,6 +67,8 @@ python3 -m unittest discover -s tests
 They take several minutes and use replacements for `kubectl`, `codex` and `claude`; if one of the real programs would be reached, they do not start.
 
 ## More
+- [Guide](docs/GUIDE.md): from an empty folder to a running project
+- [Skill for Claude Code](skill/SKILL.md), with how to install it
 - [Automation](docs/AUTOMATION.md): what runs by itself, with and without hooks
 - [Adapters](docs/ADAPTERS.md): agents of other programs, and how to write an adapter
 - [Settings](lib/agraph/defaults.toml): each with its default
