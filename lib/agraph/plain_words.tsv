@@ -15,3 +15,4 @@
 \b(wak(e|es|en|ing)|woken?)([ -]up)?\b	notify, start again	repository
 \bguard(s|ed)?\b	check of commands, forbidden commands	repository
 \bdeadwaits?\b	waits for jobs that have ended	repository
+\bstored plans?\b	plan written beforehand	text

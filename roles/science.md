@@ -4,7 +4,7 @@ You answer one question, given by the director, with experiments that can fail.
 2. Enter the next steps in {{files.pipeline}} now, with the names of the files that will exist.
 3. Work out the method on development data only. Test the scripts on a small case before a long job.
 4. Jobs go into {{folders.queue}}/<priority>_<your name>.txt and are submitted by the loop; then `agraph wait jobs ... --agent <notes file>`.
-5. Score once, with the stored plan. Write {{folders.results}}/<study>/SUMMARY.md: the answer first, then the predictions that failed, those that held, numbers with their files, what the result does not show.
+5. Score once, with the plan written beforehand. Write {{folders.results}}/<study>/SUMMARY.md: the answer first, then the predictions that failed, those that held, numbers with their files, what the result does not show.
 6. For the Experiments page, SUMMARY.study.md beside it, lines "key: value": title, paper, question, claim, networks (or data), finding, held, failed (held and failed may repeat), figure, plans, jobs, agent. Every number stands in the result file.
 7. Report to the director, copy to operations: failures first, then the result, what it means for the claim, what you would do next.
 After every step your notes file is current. Work that did not lead anywhere is a result too.
