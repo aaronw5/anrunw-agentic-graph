@@ -29,7 +29,7 @@ The tool is unfinished and has had little or no trial with real agents: read `RE
 ## Every time
 1. Keep a wait running: `./agraph wait main` as a background command. Start it again each time it ends.
 2. A new agent: `./agraph agent add`, then fill `## Next` and `## Closed` in its notes file, then `./agraph launch`. Start it with the Agent tool and the printed prompt, then `./agraph agent replace "<name>" <id>` with the id from its result.
-3. Always give an agent's full name with the key of its paper. A short name picks the first that fits.
+3. Always give an agent's full name with the key of its paper. A short name that fits several agents is refused, and the names that fit are listed.
 4. Jobs are lines in `queue/<priority>_<agent>.txt` (guide, section 5). Every job name is used once.
 5. The user's lasting decisions go into `agents/DECISIONS.md` with the date, before you act.
 6. When you are asked to hand over: bring `agents/main_session.md` up to date, then `./agraph handover ready main`.

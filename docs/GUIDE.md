@@ -254,7 +254,7 @@ Use one project. Give `--paper` once for each:
 To add a paper later, copy a `[[paper]]` block in `agraph.toml` and change its key, title, draft and page.
 
 - Put the key behind every agent's name: `"Director (P1)"`, `"Director (P2)"`. Operations is `"Operations (all)"`.
-- Always give the full name. `launch Director` takes the first director in the table without asking.
+- Give the full name. A short name that fits several agents is refused, and the names that fit are listed.
 - Job names are shared by all papers. Two jobs with one name run once. Put the subject in the name (`rest-1`, `oven-1`).
 - `./agraph role director P2` prints the director's role for that paper.
 
