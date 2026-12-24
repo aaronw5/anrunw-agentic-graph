@@ -39,7 +39,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 - latexmk and TeX Live
 - saving a change on a web copy of the page of a draft (claude.ai)
 - Linux, also `bwrap`
-- five of the six skills with an agent that works by them, and any skill with Codex; the paper loop has not been run at all in this version
+- the skill for the paper loop with any agent, and any skill with Codex. The other five were corrected after a trial and have not been tried again since
 
 **Tried:**
 
@@ -51,7 +51,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 | Codex CLI | invented conversations and a replacement for its command, written from the documentation and source of version 0.154.0 |
 | Any other program | typed reports, and tests in which commands play the agent |
 | Kubernetes | a replacement for `kubectl` |
-| Skills | the commands they name, typed by hand in the bread example, except those of the paper loop. One short real session of Claude Code 2.1.358 with a small model found all of them and opened `cluster-job` by itself for a question about a new job |
+| Skills | one agent worked by five of them on the bread example (not the paper loop); 20 places were unclear or wrong. It stopped the change of a page before putting it in place, and its test was refused because the data had been opened before. One short real session of Claude Code 2.1.358 with a small model found all of them and opened `cluster-job` by itself for a question about a new job |
 | Pages of drafts, saved changes, Overleaf | tests with a local bare repository in the place of Overleaf, real tectonic, and the bread example by hand in Chrome on macOS. [Drafts](docs/DRAFTS.md) |
 
 What was seen in the real Claude Code sessions:

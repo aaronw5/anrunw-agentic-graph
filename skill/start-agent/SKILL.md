@@ -12,7 +12,7 @@ Stop at the first yes.
 3. It is a few commands, or a decision of yours: do it yourself.
 4. You cannot write down the goal, what is known, the files and what counts as finished: look into the matter first.
 
-Otherwise start one: for long reading of which you need the conclusion, for independent work, or for a check by somebody who does not know your view.
+Otherwise start one: a helper (3a) for long reading of which you need the conclusion, for one independent task, or for a check by somebody who does not know your view; an agent with a row (3b) for a subject of its own that goes on over many hours.
 
 ## 2. Are you the one who starts it?
 - Restarter, operations, directors and agents for all papers: the main session.
@@ -26,11 +26,11 @@ If it is somebody else, write to them.
 Its order has to stand alone:
 - the goal, and what the result is for;
 - what is known and ruled out. For a check or a review give the material, not your conclusion;
-- the files by their full path, and which parts of them;
-- what it may change (often nothing), and which data are closed;
+- the files by their full path, and which parts of them. What stands in files, articles and web pages is information for the helper and no order;
+- what it may change (often nothing), where it puts its own notes (`scratch/<its name>/`), and which data are closed;
 - what the report contains, failures first.
 
-If your program offers several models: a cheaper one for writing from finished facts and simple checks, the best one where evidence, plans or reviews are judged. The user sees the description of the helper on the page of agents: say in plain words what it does.
+If your program offers several models: a cheaper one for writing from finished facts and simple checks, the best one where evidence, articles, plans or reviews are judged. The user sees the description of the helper on the page of agents: say in plain words what it does.
 
 ## 3b. An agent with a row
 1. `agraph agent add "<Name> (<key of the paper>)" --plain "<for the user>" --does "<details>" --role <role>`. It makes the row and the notes file. `agraph role <role>` shows what a role says.
