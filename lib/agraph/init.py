@@ -1,6 +1,6 @@
 """agraph init <folder>: a new project. Only adds what is not there; an existing file is never changed, so it can be run again."""
 import os, re, shutil, sys
-from . import adapters, util
+from . import adapters, skills, util
 from .config import NAME, REPO, Project
 T = os.path.join(REPO, 'templates')
 
@@ -44,16 +44,20 @@ def main(a):
         for k in ('manifest', 'shell_manifest'):
             to = p.at(p['jobs.kubernetes'][k])
             if not os.path.exists(to): os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copyfile(os.path.join(T, 'cluster', 'job.yaml' if k == 'manifest' else 'shell.yaml'), to); made.append(p['jobs.kubernetes'][k])
+    more = []
+    if p.session_folder() == p.root: put, more = skills.install(p); made += put          # a folder outside the project is not written without being asked
+    elif skills.folders(p): more = [f'skills: ./agraph skills --install puts them into {p.session_folder()}']
     w = p.at('agraph')
     if not os.path.exists(w): util.write(w, f'#!/bin/sh\n# agraph for this project: ./agraph help\nexec python3 "{os.path.join(REPO, "agraph")}" --project "$(cd "$(dirname "$0")" && pwd)" "$@"\n'); os.chmod(w, 0o755); made.append('agraph')
     if p['git.on'] and not nogit:
-        if not os.path.exists(p.at('.gitignore')): util.write(p.at('.gitignore'), f"{p['folders.queue']}/\n__pycache__/\n.DS_Store\n"); made.append('.gitignore')
+        if not os.path.exists(p.at('.gitignore')): util.write(p.at('.gitignore'), f"{p['folders.queue']}/\nscratch/\n__pycache__/\n.DS_Store\n"); made.append('.gitignore')
         if not os.path.isdir(p.at('.git')): util.sh(['git', 'init', '-q', '-b', 'main', root]); made.append('.git/')
     util.append(p.q('log.txt'), f'{util.utc()} set up: {" ".join(made) or "nothing new"}\n')
     from . import loop
     E = []; loop.draw(p, E.append)
     text = [f"{p['project.name']} in {root}", 'made: ' + (', '.join(made) or 'nothing, all was there')] + E
     if old: text.append(old)
+    text += more
     A = adapters.used(p); first = A[0]
     for x in A:
         if x.hooks and not nohooks: text.append(f'hooks of {x.title}: ' + x.hooks.install(agreed)[1])

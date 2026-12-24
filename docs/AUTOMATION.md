@@ -16,6 +16,7 @@ Every automatic step is a plain command of `agraph`. The loop (`agraph start`) r
 | Forbidden commands | the command is refused before it runs | a rule; `agraph allowed "<command>"` answers beforehand; a push is found afterwards (alert PUSH) | the refusal. A deletion in a cluster is not found afterwards |
 | Writing style | findings appear after the file was written with the editing tool of the program | checked with the other checks (alert STYLE); `agraph style <file>` at any time | up to a quarter of an hour |
 | Messages between agents | beside the next tool result | end the wait, come with the next report, or notify the agent where a script can | an agent at work reads them later |
+| Skills ([README](../README.md#skills)) | no hook: `init` and `agraph skills --install` write them, `agraph check` says when they are missing or old; the program opens one when it fits | the agent runs `agraph skill <name>` | nobody points to the skill but the rules |
 | Pages, commits, copies, jobs, notes, next steps | no hook: always the loop | the same | nothing |
 | Page of a draft, changes saved on it ([Drafts](DRAFTS.md)) | no hook: always the loop | the same | nothing |
 | Rounds with Overleaf, for joined papers | no hook: always the loop | the same | nothing |

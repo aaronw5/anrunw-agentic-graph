@@ -1,6 +1,6 @@
 """agraph check: is everything there that agraph needs? Says what is missing and how to get it; changes nothing."""
 import json, os, shutil
-from . import adapters, handover, jobs, util
+from . import adapters, handover, jobs, skills, util
 from .config import NAME, REPO
 
 
@@ -22,6 +22,8 @@ def main(p):
         try: lack = a.hooks.wanted()[1] if a.hooks else None
         except ValueError as e: lack = None; bad.append(str(e))
         if lack: note.append(f"hooks missing for {a.title} ({', '.join(lack)}): agraph hooks --install, after the user has agreed. Without them the loop does the work by the clock (docs/AUTOMATION.md)")
+    lack = [n for _, n, _, _, s in skills.state(p) if s in ('missing', 'old')] if A else []
+    if lack: note.append(f"skills missing or older than agraph: {', '.join(dict.fromkeys(lack))}: agraph skills --install")
     if A and not p.main_ids() and not A[-1].has('main'): bad.append('no main session yet: in it, ' + ('agraph report main working' if A[0].name == 'files' else 'agraph main this, or agraph main <session id>'))
     if A and not p.ops(): note.append('no operations agent in the table: all alerts go to the main session')
     if A and not p.restarter(): note.append('no Restarter in the table: the main session starts every successor itself (agraph agent add "Restarter (all)" --role restarter)')

@@ -8,7 +8,7 @@ def draft(paper): return 'draft-' + experiments(paper).removeprefix('experiments
 def pages(p):
     from . import latex
     return ['agents'] + ([experiments(x) for x in p.papers] or ['experiments']) + [draft(s.x) for s in latex.papers(p)]
-def state(p, name): return p.q(f'page_{name}.json')
+def state(p, name): return p.q(f'page_{name}.json') if not getattr(p, 'trial', False) else p.folder('pages', '.state', f'page_{name}.json')          # a trial (agraph draw --to) does not touch what is known of the real pages
 def md5(b): return hashlib.md5(b.encode() if isinstance(b, str) else b).hexdigest()
 
 

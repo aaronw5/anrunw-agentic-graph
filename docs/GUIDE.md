@@ -90,6 +90,8 @@ Use `--program claude_code` or `--program codex`. `init` then shows the hooks it
 ```
 Start the program in the project folder. In the steps below, `./agraph main this` then takes the place of `./agraph report main working`.
 
+`init` also puts six skills into `.claude/skills/` (Claude Code) or `.agents/skills/` (Codex) of the folder the program is started in. If that folder is not the project folder, it writes nothing there and names the command. `./agraph skills` shows whether they are up to date, `./agraph skills --install` renews them. A file you have changed by hand stays as it is. `./agraph skill` lists them, `./agraph skill <name>` prints one, also for programs without skills. A file `agents/skills/<name>.md` in the project takes the place of ours, or adds a new one. In Claude Code a personal skill of the same name in `~/.claude/skills` goes before the one of the project.
+
 ## 4. The main session
 The main session is the agent you talk to. It directs the others. Open your agent program in `~/bread` and say something like:
 

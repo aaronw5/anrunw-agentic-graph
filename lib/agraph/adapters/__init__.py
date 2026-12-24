@@ -65,6 +65,7 @@ class Base:
     hooks = None
     words = {}
     env = ()
+    skills = ''                    # folder below the one it is started in where the program looks for skills (<name>/SKILL.md), if it does
     reads = False                  # True: the program shows AGENTS.md to its agents by itself
 
     seen = None          # what the last look found; every new look sets it back to None (agent_list.py)

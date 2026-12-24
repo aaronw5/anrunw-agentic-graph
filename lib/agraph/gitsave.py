@@ -19,6 +19,7 @@ def names(p, f): return {l.split('#')[0].strip() for l in util.read(p.at(f)).spl
 
 
 def stage(p):
+    p.young = 0          # files left for the next commit because they were just written
     ok = names(p, 'git_large_ok.txt'); index, done, large, bad, marks, imp = [], [], [], [], [], None; mf = p.at('.git', 'agraph.marks')
     for l in git(p, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames').split(b'\0'):
         if not l: continue
@@ -28,7 +29,7 @@ def stage(p):
             if os.path.islink(q): b = os.fsencode(os.readlink(q)); mode = b'120000'
             else:
                 st = os.stat(q)
-                if time.time() - st.st_mtime < QUIET: continue
+                if time.time() - st.st_mtime < QUIET: p.young += 1; continue
                 if st.st_size > (p['git.data_limit_bytes'] if re.search(r'\.(jsonl?|csv|tsv)$', f) else p['git.limit_bytes']) and f not in ok: large.append((f, st.st_size)); continue
                 with open(q, 'rb') as h: b = h.read()
                 mode = b'100755' if st.st_mode & 0o100 else b'100644'
@@ -76,7 +77,7 @@ def hourly(p, now=False):
     f = p.q('git.json'); s = util.load(f, {}); t = time.time(); s.setdefault('since', t); out = 'not due'
     if now or t - max(s.get('saved', 0), s.get('tried', 0)) >= p['git.every_minutes'] * 60:
         s['tried'] = t
-        try: out = f'{commit(p)} files saved'; s['saved'] = t; s.pop('error', None)
+        try: out = f'{commit(p)} files saved' + (f'; {p.young} written in the last {QUIET} seconds left for the next time' if p.young else ''); s['saved'] = t; s.pop('error', None)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e: s['error'] = out = str(e)[-200:]
     if p['backup.kind'] != 'none' and s.get('saved') and t - max(s.get('copied', 0), s.get('copy_tried', 0) + 3600 - p['backup.every_hours'] * 3600) >= p['backup.every_hours'] * 3600:
         s['copy_tried'] = t; subprocess.Popen([sys.executable, os.path.join(REPO, 'agraph'), '--project', p.root, 'backup'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

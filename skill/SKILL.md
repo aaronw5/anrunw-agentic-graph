@@ -37,6 +37,9 @@ The tool is unfinished and has had little or no trial with real agents: read `RE
 8. When you are asked to hand over: bring `agents/main_session.md` up to date, then `./agraph handover ready main`. When a note says that this file is behind, write it at the next pause and go on. After your conversation was shortened, read it and `queue/main_snapshot.md` if no hook has given them to you.
 9. An agent hands over by bringing its notes file up to date and running `./agraph handover ready "<name>"`, which checks the file. One that only waits for long jobs runs `./agraph agent later "<name>" jobs <name> ...` and ends.
 
+## Skills for work that comes back
+`./agraph skill` lists them, `./agraph skill <name>` prints one with the folders of the project: start-agent, cluster-job, test-plan, change-page, publish-repository, paper-writing-loop. The files in the folders beside this one are their templates; read them through the command. `./agraph skills --install` puts them where the program finds them by itself. Do this if `./agraph check` says that they are missing.
+
 ## Drafts and Overleaf
 - `./agraph serve` shows the pages on this machine and takes what the user saves on the page of a draft. `./agraph overleaf dry|sync|resolved <paper>` acts for a joined paper ([Drafts](../docs/DRAFTS.md)).
 - Only the user joins a paper with Overleaf (`agraph overleaf join <paper>`, in a terminal of their own). Never ask for the token.

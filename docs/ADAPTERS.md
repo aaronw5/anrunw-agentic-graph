@@ -44,4 +44,5 @@ The interface is described at the top of `lib/agraph/adapters/__init__.py`. `fil
 5. `env` names the environment variables by which a command knows that it runs inside this program.
 6. Hooks: if the program keeps them in a JSON settings file, a subclass of `JsonHooks` with a list `EVENTS` is enough. The kinds are described in [Automation](AUTOMATION.md): `session`, `snapshot`, `compact`, `tool`, `written`, `prompt`, `spawn`, `command`, `started`, `stopped`, `limit`. Claude Code has all of them; Codex CLI has no `compact`, `written` or `limit`. `snapshot` is a second entry at the start of a session, because a program shows only about 10,000 characters of one hook.
 7. If the program lets agents start agents only down to a certain depth, set `deepest` to the level on which an agent can start no other, and give `level` in `fact`. `claude_code` takes it from `programs.claude_code.deepest` (3).
-8. Test it with invented files, as `tests/test_programs.py` does for Codex. Say in the table above what has been tried with the real program.
+8. If the program reads skills (`<name>/SKILL.md`) from a folder of the project, name that folder in `skills`. `agraph skills --install` then writes them there.
+9. Test it with invented files, as `tests/test_programs.py` does for Codex. Say in the table above what has been tried with the real program.

@@ -39,6 +39,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 - latexmk and TeX Live
 - saving a change on a web copy of the page of a draft (claude.ai)
 - Linux, also `bwrap`
+- five of the six skills with an agent that works by them, and any skill with Codex; the paper loop has not been run at all in this version
 
 **Tried:**
 
@@ -50,6 +51,7 @@ As of 24 December 2026. All parts described here exist, but no real research pro
 | Codex CLI | invented conversations and a replacement for its command, written from the documentation and source of version 0.154.0 |
 | Any other program | typed reports, and tests in which commands play the agent |
 | Kubernetes | a replacement for `kubectl` |
+| Skills | the commands they name, typed by hand in the bread example, except those of the paper loop. One short real session of Claude Code 2.1.358 with a small model found all of them and opened `cluster-job` by itself for a question about a new job |
 | Pages of drafts, saved changes, Overleaf | tests with a local bare repository in the place of Overleaf, real tectonic, and the bread example by hand in Chrome on macOS. [Drafts](docs/DRAFTS.md) |
 
 What was seen in the real Claude Code sessions:
@@ -105,6 +107,20 @@ After that, `./agraph role main` says what the main session does, and `./agraph 
 - It runs only the jobs that are written into the queue folder.
 - It writes the pages to the project folder and uploads nothing.
 - It writes into the folder of a paper the PDF and the changes that come from the page of its draft or from Overleaf.
+
+## Skills
+A skill is a page of instructions for a piece of work that comes back. Six come with this repository, each in its own folder under `skill/`:
+
+| Skill | What it is for |
+|---|---|
+| [start-agent](skill/start-agent/SKILL.md) | decide whether a new agent is needed and who starts it, write its order, start it |
+| [cluster-job](skill/cluster-job/SKILL.md) | take a job from a short trial through the queue to a checked result, on this machine or a cluster; find out why one failed |
+| [test-plan](skill/test-plan/SKILL.md) | write down predictions before the test data are opened, store the plan, score it once |
+| [change-page](skill/change-page/SKILL.md) | change how a web page looks or what it holds, and check it before it is put in place |
+| [publish-repository](skill/publish-repository/SKILL.md) | check a public repository for private things and in a fresh copy before a push |
+| [paper-writing-loop](skill/paper-writing-loop/SKILL.md) | write and improve a LaTeX paper in rounds with writers and reviewers |
+
+`agraph init` puts them where Claude Code and Codex look for skills, filled in with the folders of the project. `./agraph skills --install` renews them. An agent of any other program reads one with `./agraph skill <name>`. For a version of your own, write `agents/skills/<name>.md` in the project. The skill for setting up and running a project is [skill/SKILL.md](skill/SKILL.md).
 
 ## Tests
 ```

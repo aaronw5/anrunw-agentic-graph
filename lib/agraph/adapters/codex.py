@@ -64,6 +64,7 @@ class Hooks(JsonHooks):
 
 class Adapter(Base):
     name = 'codex'; title = 'Codex CLI'; ids = UUID; can_notify = can_start = True; knows = ('context', 'parents', 'limit'); env = ('CODEX_THREAD_ID',); reads = True
+    skills = '.agents/skills'
     words = dict(
         start='`agraph launch "<name>"` starts it as a thread of its own (codex exec) and enters its id. A helper for a short piece of work can be started inside your thread; it ends with your turn.',
         message='`agraph tell "<name>" "<text>" --from "<your name>"`',

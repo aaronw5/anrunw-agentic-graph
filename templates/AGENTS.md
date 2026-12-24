@@ -20,7 +20,7 @@ Every agent follows these rules, helpers and the main session too. What the user
 10. Do small things yourself. Start an agent only for long reading, independent work or fresh eyes: {{folders.agents}}/WHEN_TO_START_AN_AGENT.md. Never two agents on one task.
 11. Read what you need, not whole files (`./agraph show <file>`). Print the numbers you need, not whole tables.
 12. No invented limits or deadlines on work, length or number of tries. Where an analysis needs a threshold, write down its reason.
-13. What can run by itself goes into the loop or a hook. Nothing may depend on an agent remembering it. A next step is entered in {{files.pipeline}} when it is planned.
+13. What can run by itself goes into the loop or a hook. Nothing may depend on an agent remembering it. A next step is entered in {{files.pipeline}} when it is planned. For work that comes back and needs judgement there is a skill: `./agraph skill` lists them, look there before you work it out yourself.
 14. Wait with `./agraph wait`, and queue jobs with the files in {{folders.queue}}/. Wait loops typed by hand can wait for ever without anybody noticing, and do not hear messages.
 
 ## Notes and handing over

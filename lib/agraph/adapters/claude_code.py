@@ -89,6 +89,7 @@ class Adapter(Base):
     ids = r'a(?:[A-Za-z0-9_-]*-)?[0-9a-f]{16}'
     env = ('CLAUDE_CODE_SESSION_ID', 'CLAUDECODE')
     knows = ('context', 'parents', 'limit', 'messages', 'background commands')
+    skills = '.claude/skills'
     words = dict(
         start='Agent tool (general-purpose) with the prompt that `agraph prompt "<name>"` prints; the id stands in its result.',
         message='SendMessage to the id in the table; `agraph tell "<name>" "<text>"` for something that can wait until its next tool call or the end of its wait',

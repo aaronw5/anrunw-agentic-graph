@@ -16,6 +16,7 @@ Agents
   launch "Name" [--program X] [--anyway]      start the agent of a row, or its successor; where a script cannot, it prints the prompt and says how; --anyway: although the old one still looks alive
   prompt "Name"               only the text an agent of this row is started with
   role <role> [paper key]     what somebody in this role does: main, director, writer (in charge of a draft), writing_helper, operations, restarter, page, science, style_editor, reviewer, internal_reviewer, proposals
+  skill [<name>]              how a piece of work that comes back is done: start-agent, cluster-job, test-plan, change-page, publish-repository, paper-writing-loop       skills [--install]      put them where the programs look for them
   tell "Name" "text" [--from "your name"]      a message to an agent, or to main          inbox ["your name"]      your unread messages
   report "your name" working | waiting | done | limit | stopped [--context <per cent>] [--until <UTC time>]      for agents whose program agraph cannot watch
   context ["Name"]            what has filled the context of an agent, as far as its program shows it
@@ -32,8 +33,9 @@ Work
   style [file ...]            places in texts for the user that should be read again
   show <file> [word ...]      headings of a long file with their sizes, or only the sections named; /text finds lines
   checks                      run all checks now, without raising alerts
-  draw                        draw the web pages now             look         look at the agents now and draw
+  draw [--to <folder>]        draw the web pages now; --to: into another folder, to look at a changed version             look         look at the agents now and draw
   uploaded <page> <version>   after an upload of a page
+  leaks <folder> [--staged]   may this git repository be made public? private words, home folders, addresses, ids and keys in files, history and messages
 Papers (docs/DRAFTS.md)
   draft [<paper>]             compile and draw the page of the draft now
   serve [--port N]            the pages in a browser on this machine; what is saved on the page of a draft goes into the paper
@@ -251,6 +253,12 @@ def command(a):
     if c == 'look': return say(look(p, flag(a, '--quietly')))
     if c == 'agent': return say(agent(p, a))
     if c == 'role': return say(role(p, a))
+    if c in ('skill', 'skills'):
+        from . import skills
+        put = flag(a, '--install'); return say(skills.shown(p) if c == 'skills' and not put else skills.main(p, a, put))
+    if c == 'leaks':
+        from . import leaks
+        s = flag(a, '--staged'); return say(leaks.main(p, a, s))
     if c == 'handover':
         from . import handover
         if a[:1] == ['show']: print('\n\n'.join(f"{i} {r['name']} [{r['state']}{': ' + r['note'] if r.get('note') else ''}]\n{handover.message(p, r)}" for i, r in handover.requests(p).items()) or 'no requests'); return 0
@@ -291,6 +299,11 @@ def command(a):
         print('\n'.join(t for t, _ in loop.collect(p).values()) or 'nothing to report'); return 0
     if c == 'draw':
         from . import loop
+        to = option(a, '--to')
+        if to:
+            to = os.path.abspath(to)
+            if to == p.root or p.folder('pages') in (to, os.path.dirname(to)): print('--to names a folder of its own for the trial'); return 1
+            p.c['folders'] = {**p['folders'], 'pages': os.path.relpath(to, p.root)}; p.trial = True
         E = []; loop.draw(p, E.append); print('\n'.join(E) or 'drawn: ' + p['folders.pages']); return bool(E)
     if c == 'draft':
         from . import draft, latex
